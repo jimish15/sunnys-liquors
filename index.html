@@ -25,6 +25,12 @@ button.quiet{background:none;border-color:transparent;text-decoration:underline;
 button:disabled,input:disabled{opacity:.55;cursor:default}
 input{width:100%;height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)}
 input.m{text-align:right}
+/* iPhones draw date boxes wider than their column unless the built-in look is turned off */
+input[type=date]{-webkit-appearance:none;appearance:none;display:flex;align-items:center;box-sizing:border-box;width:100%;min-width:0;max-width:100%;height:44px;margin:0;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.5em}
+input[type=date]::-webkit-calendar-picker-indicator{margin-left:auto}
+.nd{position:relative}
+@supports(-webkit-touch-callout:none){.nd::after{content:"Pick date";position:absolute;left:11px;bottom:10px;font-size:16px;font-weight:400;color:var(--soft);pointer-events:none}}
 input[aria-invalid=true]{border-color:var(--bad);outline:1px solid var(--bad)}
 :focus-visible{outline:3px solid var(--green);outline-offset:1px}
 [hidden]{display:none!important}
@@ -485,6 +491,7 @@ function drawPick(){
 let dupOk='';
 function drawBills(l,all){
   const act=document.activeElement;for(const[f]of BF){const e=$('#b-'+f);if(e!==act&&e.value!==bill[f])e.value=bill[f]}
+  $('#b-date').closest('label').classList.toggle('nd',!$('#b-date').value);
   $('#bHead').textContent=bill.id?'Edit invoice':'Add an invoice';$('#bSave').textContent=bill.id?'Save changes':'Add invoice';$('#bCancel').hidden=!bill.id;$('#bSave').disabled=!ready||gone;
   drawPick();const body=$('#bl tbody'),k=JSON.stringify([l,ready&&!gone]);if(body.dataset.k===k)return;body.dataset.k=k;
   $('#bl').hidden=!l.length;$('#none').hidden=!!l.length;const dis=ready&&!gone?'':'disabled';
@@ -634,7 +641,7 @@ app.addEventListener('change',e=>{const t=e.target;
   if(t.id==='eDate'&&/^20\d\d-/.test(t.value)&&t.value!==entryDate){entryDate=t.value;dirty=null;paint()}});
 app.addEventListener('focusout',e=>{if(e.target.id==='eDate')setTimeout(()=>{if(view!=='sales'||!$('#eDate'))return;if(entryDate.slice(0,7)!==ym&&document.activeElement?.id!=='eDate'){ym=entryDate.slice(0,7);watch();build(true);keep()}else paint()})});
 app.addEventListener('change',e=>{if(e.target.id==='b-pick'){const x=e.target.value;bill.adding=x==='new';bill.company=x.startsWith('c:')?x.slice(2):'';e.target.removeAttribute('aria-invalid');drawPick();$('#b-company').value='';if(bill.adding)$('#b-company').focus();keep()}});
-app.addEventListener('input',e=>{const f=e.target.dataset.b;if(f){bill[f]=e.target.value;keep()}});
+app.addEventListener('input',e=>{const f=e.target.dataset.b;if(f){bill[f]=e.target.value;if(f==='date')e.target.closest('label').classList.toggle('nd',!e.target.value);keep()}});
 app.addEventListener('focusout',e=>{if(e.target.dataset.b==='amount'){const n=parse(e.target.value);if(typeof n==='number')e.target.value=bill.amount=plain(n)}if(e.target.dataset.p&&e.target.getAttribute('aria-invalid')!=='true')show(e.target,stored(e.target))});
 /* entering a money box selects its number so typing replaces it; Safari drops that selection when the tap ends, so select again */
 let fresh=null;const pickAll=t=>{t.select();try{t.setSelectionRange(0,t.value.length)}catch{}};

@@ -187,7 +187,7 @@ td b{font-weight:600}td .l{display:none}
 .emp th:first-child{width:17%}.emp td:first-child{white-space:nowrap}.emp th:nth-child(2),.emp th:nth-child(3){width:20%;text-align:left}.emp th:nth-child(5){width:15%}.emp th:nth-child(6){width:18%}.emp td.tm{text-align:left}.emp td.tm div+div{margin-top:6px}.emp td.xb{text-align:left}.emp td.xb button{font-size:14px;white-space:nowrap}
 .emp td select{padding:0 4px}select:disabled{opacity:.55}
 .bill{grid-template-columns:repeat(4,minmax(0,1fr))}.bill .go{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}.bill .go .main{min-width:200px}.bill h2{grid-column:1/-1}
-.co{display:flex;flex-direction:column;gap:8px}select[aria-invalid=true]{border-color:var(--bad);outline:1px solid var(--bad)}
+.co{margin-top:16px}.co p{flex:1 1 100%;margin:0}select[aria-invalid=true]{border-color:var(--bad);outline:1px solid var(--bad)}
 .bl{margin-top:8px}.bl th:nth-child(-n+3),.bl td:nth-child(-n+3){text-align:left}.bl td{padding:8px 6px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.bl td:nth-child(4){font-weight:600;white-space:nowrap}
 .bl td:last-child{white-space:nowrap;width:1%}.bl tfoot td,.bl tfoot td:last-child{background:var(--green);color:var(--on);border:0;padding:14px 10px;font-size:17px;text-align:left;width:auto}.bl tfoot td:nth-child(2){text-align:right;padding-inline:6px;white-space:nowrap}.bl tbody td:first-child{padding-left:0}
 @media(max-width:680px){.bill{grid-template-columns:repeat(2,minmax(0,1fr))}.bill .go .main{flex:1}
@@ -467,8 +467,9 @@ function invoicesPage(){
   <dl><div><dt>Invoices in ${mn}</dt><dd>${o('i.n')}</dd></div><div><dt>Invoices in ${yr}</dt><dd>${o('i.yn')}</dd></div><div class="full"><dt>Total for ${yr}</dt><dd>${o('i.y')}</dd></div></dl></div></div></section>
   <nav class="wrap months" aria-label="Months of ${yr}"><div id="mrow">${MM.map(m=>`<button id="im-${m}" data-im="${m}" ${m===im?'aria-current="true"':''}>${mname(m,'long')}${o('im.'+m)}</button>`).join('')}</div></nav>
   <div class="wrap"><form class="entry bill" id="billForm" novalidate><h2 id="bHead"></h2>
-  ${BF.map(([f,l])=>f==='company'?`<div class="co"><label for="b-pick">${l}<select id="b-pick"></select></label><input id="b-company" data-b="company" maxlength="80" autocomplete="off" placeholder="Type name" aria-label="New company name" hidden></div>`:`<label for="b-${f}">${l}<input id="b-${f}" data-b="${f}" ${f==='date'?'type="date"':f==='amount'?'class="m" inputmode="decimal" placeholder="0.00"':'maxlength="40"'} autocomplete="off"></label>`).join('')}
-  <div class="go"><button class="main" id="bSave"></button><button type="button" id="bCancel">Cancel</button><button type="button" class="quiet" id="coDel"></button></div></form></div>
+  ${BF.map(([f,l])=>f==='company'?`<label for="b-pick">${l}<select id="b-pick"></select></label>`:`<label for="b-${f}">${l}<input id="b-${f}" data-b="${f}" ${f==='date'?'type="date"':f==='amount'?'class="m" inputmode="decimal" placeholder="0.00"':'maxlength="40"'} autocomplete="off"></label>`).join('')}
+  <div class="go"><button class="main" id="bSave"></button><button type="button" id="bCancel">Cancel</button><button type="button" class="quiet" id="coDel"></button></div></form>
+  <form class="add co" id="addCo" novalidate><h2>Add a company</h2><label for="cName">Company name<input id="cName" maxlength="80" autocomplete="off"></label><button>Add company</button><p class="soft" id="coMsg" role="status" hidden></p></form></div>
   <section class="wrap body cmp"><h2>${mn} ${yr}</h2><p class="soft" id="none">No invoices in ${mn} yet.</p><table class="bl" id="bl"><thead><tr><th>Date</th><th>Invoice number</th><th>Company</th><th>Total</th><th></th></tr></thead><tbody></tbody><tfoot><tr><td colspan="3">Total</td><td>${o('i.t')}</td><td></td></tr></tfoot></table>
   <div class="foot"><button id="csv" ${dl?'':'hidden'}>Download ${yr} invoices (CSV)</button></div></section>`;
 }
@@ -482,15 +483,24 @@ function companies(){
 }
 const setCompany=(name,active)=>{const d=[...S.companies].find(([,c])=>low(c.name)===low(name));if(!d||d[1].active!==active)save('companies/'+(d?.[0]||'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),{name:d?.[1].name||name,active},{},active)};
 function drawPick(){
-  const l=companies(),e=$('#b-pick'),fresh=bill.adding||(ready&&!l.length);
-  if(bill.company&&!fresh&&!l.some(c=>low(c)===low(bill.company)))l.push(bill.company);
-  const k=JSON.stringify(l);if(e.dataset.k!==k){e.dataset.k=k;e.innerHTML='<option value="">Choose a company</option>'+l.map(c=>`<option value="c:${esc(c)}">${esc(c)}</option>`).join('')+'<option value="new">+ Add new company</option>'}
-  const now=l.find(c=>low(c)===low(bill.company));e.value=fresh?'new':now?'c:'+now:'';
-  $('#b-company').hidden=!fresh;const d=$('#coDel');d.hidden=fresh||!now||!!bill.id||!ready||gone;d.textContent='Remove '+(now||'')+' from list';
+  const l=companies(),e=$('#b-pick');
+  if(bill.company&&!l.some(c=>low(c)===low(bill.company)))l.push(bill.company);
+  const k=JSON.stringify(l);if(e.dataset.k!==k){e.dataset.k=k;e.innerHTML=`<option value="">${l.length?'Choose a company':'Add a company below'}</option>`+l.map(c=>`<option value="c:${esc(c)}">${esc(c)}</option>`).join('')}
+  const now=l.find(c=>low(c)===low(bill.company));e.value=now?'c:'+now:'';
+  const d=$('#coDel');d.hidden=!now||!!bill.id||!ready||gone;d.textContent='Remove '+(now||'')+' from list';
+}
+/* a new company goes in the list, and is picked for the invoice being entered if none is chosen yet */
+function addCompany(){
+  const e=$('#cName'),m=$('#coMsg'),n=e.value.trim(),tell=t=>{m.hidden=false;m.textContent=t};if(!ready||gone)return;
+  if(!n){e.setAttribute('aria-invalid','true');tell('Enter the company name.');e.focus();return}
+  e.removeAttribute('aria-invalid');const had=companies().find(c=>low(c)===low(n));
+  if(!had)setCompany(n,true);const name=companies().find(c=>low(c)===low(n))||n;
+  if(!bill.company)bill.company=name;e.value='';$('#b-pick').removeAttribute('aria-invalid');paint();keep();
+  tell(had?name+' is already in the list.':name+' added to the list.');
 }
 let dupOk='';
 function drawBills(l,all){
-  const act=document.activeElement;for(const[f]of BF){const e=$('#b-'+f);if(e!==act&&e.value!==bill[f])e.value=bill[f]}
+  const act=document.activeElement;for(const[f]of BF){if(f==='company')continue;const e=$('#b-'+f);if(e!==act&&e.value!==bill[f])e.value=bill[f]}
   $('#b-date').closest('label').classList.toggle('nd',!$('#b-date').value);
   $('#bHead').textContent=bill.id?'Edit invoice':'Add an invoice';$('#bSave').textContent=bill.id?'Save changes':'Add invoice';$('#bCancel').hidden=!bill.id;$('#bSave').disabled=!ready||gone;
   drawPick();const body=$('#bl tbody'),k=JSON.stringify([l,ready&&!gone]);if(body.dataset.k===k)return;body.dataset.k=k;
@@ -499,9 +509,9 @@ function drawBills(l,all){
 }
 function saveBill(){
   if(document.activeElement?.dataset?.b)document.activeElement.blur(); // finish the typed amount now, so it can't be put back after the form clears
-  const bad=(f,t)=>{const e=$(f==='company'&&$('#b-company').hidden?'#b-pick':'#b-'+f);e.setAttribute('aria-invalid','true');note(t);e.focus()};$$('[data-b],#b-pick').forEach(e=>e.removeAttribute('aria-invalid'));
+  const bad=(f,t)=>{const e=$(f==='company'?'#b-pick':'#b-'+f);e.setAttribute('aria-invalid','true');note(t);e.focus()};$$('[data-b],#b-pick').forEach(e=>e.removeAttribute('aria-invalid'));
   const no=bill.no.trim(),typed=bill.company.trim(),company=companies().find(c=>low(c)===low(typed))||typed,date=$('#b-date').value,amount=parse(bill.amount);
-  if(!no)return bad('no','Enter the invoice number.');if(!company)return bad('company',$('#b-company').hidden?'Choose a company.':'Enter the company name.');
+  if(!no)return bad('no','Enter the invoice number.');if(!company)return bad('company',companies().length?'Choose a company.':'Add a company first, in the box below.');
   if(!/^20\d\d-\d\d-\d\d$/.test(date))return bad('date','Enter the full invoice date.');
   if(amount==null)return bad('amount','Enter the invoice total, like 1250.50.');
   const dup=bills().find(x=>x.id!==bill.id&&low(x.no)===low(no)&&low(x.company)===low(company)),key=low(no)+'|'+low(company);
@@ -640,7 +650,7 @@ app.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.p)commit(t);
   if(t.id==='eDate'&&/^20\d\d-/.test(t.value)&&t.value!==entryDate){entryDate=t.value;dirty=null;paint()}});
 app.addEventListener('focusout',e=>{if(e.target.id==='eDate')setTimeout(()=>{if(view!=='sales'||!$('#eDate'))return;if(entryDate.slice(0,7)!==ym&&document.activeElement?.id!=='eDate'){ym=entryDate.slice(0,7);watch();build(true);keep()}else paint()})});
-app.addEventListener('change',e=>{if(e.target.id==='b-pick'){const x=e.target.value;bill.adding=x==='new';bill.company=x.startsWith('c:')?x.slice(2):'';e.target.removeAttribute('aria-invalid');drawPick();$('#b-company').value='';if(bill.adding)$('#b-company').focus();keep()}});
+app.addEventListener('change',e=>{if(e.target.id==='b-pick'){const x=e.target.value;bill.company=x.startsWith('c:')?x.slice(2):'';e.target.removeAttribute('aria-invalid');drawPick();keep()}});
 app.addEventListener('input',e=>{const f=e.target.dataset.b;if(f){bill[f]=e.target.value;if(f==='date')e.target.closest('label').classList.toggle('nd',!e.target.value);keep()}});
 app.addEventListener('focusout',e=>{if(e.target.dataset.b==='amount'){const n=parse(e.target.value);if(typeof n==='number')e.target.value=bill.amount=plain(n)}if(e.target.dataset.p&&e.target.getAttribute('aria-invalid')!=='true')show(e.target,stored(e.target))});
 /* entering a money box selects its number so typing replaces it; Safari drops that selection when the tap ends, so select again */
@@ -655,6 +665,7 @@ app.addEventListener('submit',e=>{e.preventDefault();
   if(e.target.id==='entry'){const p={};for(const[f]of F){const el=$('#e-'+f);p[f]=parse(el.value);if(p[f]===undefined){el.setAttribute('aria-invalid','true');note('“'+el.value+'” isn’t an amount. Use numbers, like 1250.50.');el.focus();return}el.removeAttribute('aria-invalid')}
     if(!failed)note('');dirty=null;save('sales/'+entryDate,p,{date:entryDate});keep()}
   if(e.target.id==='billForm')saveBill();
+  if(e.target.id==='addCo')addCompany();
   if(e.target.id==='rmEmp'&&ready){const i=$('#rmSel').value,n=S.employees.get(i)?.name;if(i){save('employees/'+i,{active:false},{});build(true);say(n+' removed')}}
   if(e.target.id==='addEmp'){const n=$('#nName').value.trim(),r=parse($('#nRate').value);if(!n)return;if(r==null||r<0){note('Enter an hourly rate, like 14.00.');$('#nRate').focus();return}
     const id='e'+Date.now().toString(36);$('#nName').value=$('#nRate').value='';save('employees/'+id,{name:n,rate:r,active:true,order:Date.now()},{},true);build(true)}});

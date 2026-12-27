@@ -112,11 +112,12 @@ body{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));padding-top:env
 .backup{background:var(--mist);border-radius:12px;padding-block:18px;margin-block:20px;max-width:min(1240px,calc(100% - 32px))}.backup h2{font-size:22px}.backup p{margin:6px 0 0}.backup .foot{margin-top:14px}.backup .main{background:var(--green);color:var(--on);border-color:var(--green)}html{scroll-padding-bottom:110px}
 #status{margin-left:auto;color:var(--soft);font-size:14px;display:flex;align-items:center;gap:4px}
 #note{background:var(--mist);padding-block:12px}
-.years{display:flex;gap:8px;align-items:center;padding-bottom:12px}
-.years nav{display:flex;gap:8px;overflow-x:auto;padding:4px;margin-left:-4px}.years button{flex:none}
-.years nav button[aria-current]{background:var(--green);border-color:var(--green);color:var(--on);font-weight:600}
+.years{display:flex;gap:10px;align-items:center;padding-block:4px 14px;overflow-x:auto;scrollbar-width:none}.years::-webkit-scrollbar{display:none}
+.years nav{display:flex;gap:10px;flex:none}.years button{flex:none;min-height:46px;padding:0 20px;border-radius:999px;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.years nav button[aria-current]{background:var(--green);border-color:var(--green);color:var(--on)}
+.years>button{background:none;border-style:dashed;border-width:1.5px}.years>button[aria-expanded=true]{border-style:solid;background:var(--mist)}
+@media(max-width:680px){.years,.years nav{gap:8px}.years button{padding:0 15px;font-size:17px;min-height:44px}}#yForm .main{background:var(--green);border-color:var(--green);color:var(--on)}
 .ybar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding-bottom:12px}.ybar input{width:96px}.ybar span{flex:1 1 260px}
-@media(max-width:680px){.years{flex-wrap:wrap}.years nav{flex:1 0 100%}}
 .hero .yoy{margin-top:10px;font-size:18px}.yoy b{font-size:26px;font-weight:600;margin-right:6px}
 .net dd{font-size:32px!important;line-height:1.2}.hero .net p{font-size:14px;margin-top:2px}
 .cmp h2{font-size:26px;margin:36px 0 4px}.cmp h2:first-child{margin-top:0}
@@ -142,8 +143,8 @@ dl .full{grid-column:1/-1}dt{font-size:14px}dd{margin:0;font-size:20px;font-weig
   <strong>Sunny's Liquors</strong>
   <div id="status" role="status"><span id="stat">Loading your records…</span><button class="quiet" id="undo" hidden>Undo</button></div>
 </header>
-<div class="wrap years"><nav id="yrow" aria-label="Years"></nav><button id="yAdd">+ Add year</button><button class="quiet" id="yDel">Delete year</button></div>
-<form class="wrap ybar" id="yForm" hidden><label for="yNew">Year to add</label><input id="yNew" inputmode="numeric" maxlength="4" autocomplete="off"><button class="main">Add</button><button type="button" class="quiet" id="yNo">Cancel</button></form>
+<div class="wrap years"><nav id="yrow" aria-label="Years"></nav><button id="yAdd"></button><button id="yEdit" aria-expanded="false" aria-controls="yForm" aria-label="Edit years">Edit</button></div>
+<form class="wrap ybar" id="yForm" hidden><label for="yNew">Add another year</label><input id="yNew" inputmode="numeric" maxlength="4" autocomplete="off"><button class="main">Add</button><button type="button" id="yDel"></button><button type="button" class="quiet" id="yNo">Close</button></form>
 <div class="wrap ybar" id="yAsk" role="alertdialog" aria-labelledby="yMsg" hidden><span id="yMsg"></span><button class="main" id="yYes">Delete</button><button class="quiet" id="yKeep">Keep it</button></div>
 <div id="note" hidden><div class="wrap" id="noteText" role="alert"></div></div>
 <main id="app"></main>
@@ -321,24 +322,26 @@ addEventListener('pagehide',()=>{if(document.activeElement?.matches?.('#app [dat
 /* ---------- years: deleting hides a year and keeps its records ---------- */
 const curYear=()=>['compare','invoices'].includes(view)?yr:view==='hours'?hm.slice(0,4):ym.slice(0,4);
 const listed=()=>{const y=new Set([curYear()]),t=today().slice(0,4);for(const[k,v]of S.years)if(v.active===true)y.add(k);if(S.years.get(t)?.active!==false)y.add(t);return[...y].sort()};
-const closeY=()=>{$('#yForm').hidden=$('#yAsk').hidden=true};
+const closeY=()=>{$('#yForm').hidden=$('#yAsk').hidden=true;$('#yEdit').setAttribute('aria-expanded','false')},nextY=()=>+listed().at(-1)+1;
 let ysig='';
 function years(){
-  const l=listed(),c=curYear(),lock=!ready||gone,k=l+'|'+c;$('#yAdd').disabled=lock;$('#yDel').disabled=lock||l.length<2;$('#yDel').textContent='Delete '+c;
+  const l=listed(),c=curYear(),lock=!ready||gone,k=l+'|'+c;$('#yAdd').disabled=$('#yEdit').disabled=lock;$('#yAdd').hidden=nextY()>2099;$('#yAdd').textContent='+ '+nextY();$('#yAdd').setAttribute('aria-label','Add '+nextY());$('#yDel').disabled=lock||l.length<2;$('#yDel').textContent='Delete '+c;
   if(k===ysig)return;ysig=k;closeY();
   $('#yrow').innerHTML=l.map(y=>`<button data-y="${esc(y)}" ${y===c?'aria-current="true"':''}>${esc(y)}</button>`).join('');
-  const row=$('#yrow'),e=$('[aria-current]',row);row.scrollLeft+=e.getBoundingClientRect().left-row.getBoundingClientRect().left-row.clientWidth/2+30;
+  const row=$('.years'),e=$('#yrow [aria-current]');row.scrollLeft+=e.getBoundingClientRect().left-row.getBoundingClientRect().left-row.clientWidth/2+30;
 }
 function openYear(y){
   if(!bill.id&&!bill.no&&!bill.company&&!bill.amount)bill={...bill,date:''};
   const t=today();yr=y;ym=y===t.slice(0,4)?t.slice(0,7):y+'-01';hm=payMonth(monday(t));if(hm.slice(0,4)!==y)hm=ym;week=startWeek(hm);dirty=null;entryDate=y===t.slice(0,4)?t:ym+'-01';go();
 }
 $('#yrow').onclick=e=>{const b=e.target.closest('button');if(b){openYear(b.dataset.y);$('#yrow [aria-current]').focus()}};
-$('#yAdd').onclick=()=>{closeY();$('#yForm').hidden=false;$('#yNew').value=+listed().at(-1)+1;$('#yNew').focus();$('#yNew').select()};
+const addYear=y=>{if(!failed)note('');closeY();if(S.years.get(y)?.active!==true)save('years/'+y,{active:true},{});openYear(y)};
+$('#yAdd').onclick=()=>{addYear(String(nextY()));$('#yrow [aria-current]').focus({preventScroll:true})};
+$('#yEdit').onclick=()=>{const open=!$('#yForm').hidden||!$('#yAsk').hidden;closeY();if(open)return;$('#yForm').hidden=false;$('#yNew').value='';$('#yEdit').setAttribute('aria-expanded','true')};
 $('#yNo').onclick=$('#yKeep').onclick=()=>{closeY();if(!failed&&ready)note('')};
 $('#yForm').onsubmit=e=>{e.preventDefault();const y=$('#yNew').value.trim();
   if(!/^20\d\d$/.test(y)){note('Enter a year from 2000 to 2099, like 2027.');$('#yNew').focus();return}
-  if(!failed)note('');closeY();if(S.years.get(y)?.active!==true)save('years/'+y,{active:true},{});openYear(y)};
+  addYear(y)};
 $('#yDel').onclick=()=>{closeY();const y=curYear(),n=[...S.sales.values()].filter(d=>F.some(([f])=>typeof d[f]==='number')).length;
   $('#yMsg').textContent=`Delete ${y} from the list? ${n?`It has ${n} day${n>1?'s':''} of sales. `:''}Its records are kept, and adding ${y} again brings them back.`;$('#yYes').textContent='Delete '+y;$('#yAsk').hidden=false;$('#yKeep').focus()};
 $('#yYes').onclick=()=>{const y=curYear(),l=listed(),i=l.indexOf(y),to=l[i-1]||l[i+1];closeY();if(!to)return;save('years/'+y,{active:false},{});openYear(to)};

@@ -1,0 +1,3 @@
+# Never upload record backups: this repository is public
+*backup*.json
+*.csv

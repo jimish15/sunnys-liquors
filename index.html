@@ -206,6 +206,8 @@ dl{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20p
 dl div{border-top:1px solid currentColor;padding:8px 0 12px}
 dl .full{grid-column:1/-1}dt{font-size:14px}dd{margin:0;font-size:20px;font-weight:600}
 .entry{background:var(--mist);border-radius:12px;padding:18px;margin-top:12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.entry h2,.entry .sum{grid-column:span 3}
+.sumbox label{display:block}.sumbox div{display:flex;gap:8px}.sumbox input{flex:1 1 auto;min-width:0}#plus{flex:none;width:48px;padding:0;font-size:24px;line-height:1;font-weight:600}#sumLine{margin:6px 0 0;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+@media(max-width:680px){.entry .f-reported,.entry .sumbox{grid-column:1/-1}}
 .entry h2{font-size:22px;align-self:center}
 .entry label{font-size:14px;font-weight:500}
 .entry output{font-weight:600}.entry .sum{font-size:14px;align-self:center}
@@ -325,7 +327,18 @@ const short=s=>fd(s,{month:'short',day:'numeric'});
 const cents=v=>typeof v==='number'&&isFinite(v)?Math.round(v*100):0;
 const usd=c=>(c<0?'-':'')+'$'+(Math.abs(c)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const plain=v=>typeof v==='number'?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'';
-const parse=t=>{t=t.replace(/[$,\s]/g,'');if(!t)return null;return /^-?(\d+\.?\d*|\.\d+)$/.test(t)?Math.round(+t*100)/100:undefined};
+const strict=t=>{t=t.replace(/[$,\s]/g,'');if(!t)return null;return /^-?(\d+\.?\d*|\.\d+)$/.test(t)?Math.round(+t*100)/100:undefined};
+/* money boxes also take a sheet-style formula: =(300+2002), 300+2002, 500-20, 3*20. Worked out here step by step, never run as code */
+const isCalc=t=>/^\s*=/.test(t)||/[+*\/()]|.-/.test(t.trim());
+function calc(t){
+  const s=t.replace(/[$,\s]/g,'').replace(/^=+/,'').replace(/[+\-*\/(]+$/,'');let i=0,ok=true;if(!s)return null;if(s.length>200)return;
+  const num=()=>{if(s[i]==='('){i++;const v=sum();if(s[i]===')')i++;else if(i<s.length)ok=false;return v}if(s[i]==='-'){i++;return-num()}if(s[i]==='+'){i++;return num()}
+    const m=/^(\d+\.?\d*|\.\d+)/.exec(s.slice(i));if(!m){ok=false;return 0}i+=m[0].length;return+m[0]};
+  const mul=()=>{let v=num();while(ok&&(s[i]==='*'||s[i]==='/')){const o=s[i++],w=num();v=o==='*'?v*w:v/w}return v};
+  const sum=()=>{let v=mul();while(ok&&(s[i]==='+'||s[i]==='-')){const o=s[i++],w=mul();v=o==='+'?v+w:v-w}return v};
+  const v=sum();return ok&&i===s.length&&isFinite(v)&&Math.abs(v)<1e10?Math.sign(v)*Math.round(Math.abs(v)*100+1e-7)/100:undefined;
+}
+const parse=t=>isCalc(t)?calc(t):strict(t);
 
 const F=[['reported','Cash reported'],['collected','Cash collected'],['credit','Credit/debit'],['tax','Tax collected']];
 const T=[['in1','Check in'],['out1','Check out'],['in2','Check in 2'],['out2','Check out 2']];
@@ -393,7 +406,7 @@ $('#undo').onclick=()=>{settle();if(!ready||gone)return;const u=undo.pop();if(!u
   for(const[p,patch]of u.reverse()){const[c,i]=p.split('/');loaded(c,i)?save(p,patch,{},true):putBack(p,patch)}
   paint()};
 /* finish what is being typed before a button, link or section acts, and when the app is left: iPhones keep the field active */
-document.addEventListener('click',e=>{const t=e.target.closest?.('button,a,summary'),a=document.activeElement;if(t&&a!==t&&a?.matches?.('input,select')&&a.closest('#app'))a.blur()},true);
+document.addEventListener('click',e=>{const t=e.target.closest?.('button,a,summary'),a=document.activeElement;if(t&&t.id!=='plus'&&a!==t&&a?.matches?.('input,select')&&a.closest('#app'))a.blur()},true);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&document.activeElement?.matches?.('#app [data-p]'))document.activeElement.blur()});
 addEventListener('pagehide',()=>{if(document.activeElement?.matches?.('#app [data-p]'))document.activeElement.blur()});
 
@@ -455,6 +468,21 @@ const mi=(id,p,f,l)=>`<input class="m" id="${esc(id)}" data-p="${esc(p)}" data-f
 const o=k=>`<span data-o="${esc(k)}"></span>`;
 
 const monthRow=(y,on)=>`<nav class="wrap months" aria-label="Months of ${y}"><div id="mrow">${MM.map(m=>y+'-'+m).map(m=>`<button id="mo-${m}" data-m="${m}" ${m===on?'aria-current="true"':''}>${fd(m+'-01',{month:'long'})}${o('mt.'+m)}</button>`).join('')}</div></nav>`;
+/* the formula behind a day's cash collected is kept as typed, only to show it again. The total is what everything uses,
+   so a formula that no longer gives that total is ignored */
+const tidy=t=>{t=t.replace(/[$,\s]/g,'').replace(/^=+/,'').replace(/[+\-*\/(]+$/,'');return t};
+const savedCalc=()=>{const d=S.sales.get(entryDate),t=d?.formula;return typeof t==='string'&&t&&typeof d.collected==='number'&&cents(parse(t))===cents(d.collected)?t:''};
+function paintCalc(){
+  const e=$('#sumLine');if(!e)return;const typed=dirty&&'collected'in dirty,t=typed?dirty.collected:savedCalc(),on=!!t&&isCalc(t)&&t.trim()!=='=',v=on?parse(t):null;
+  e.hidden=!on||v===null;e.textContent=v===undefined?'Not a full formula yet':(typed?'':tidy(t)+' ')+'= '+usd(cents(v));
+}
+/* the number pad on a phone has no + key */
+function plusTap(){
+  const e=$('#e-collected');let v=e.value.trim();if(!(dirty&&'collected'in dirty)&&savedCalc())v=savedCalc();
+  if(document.activeElement!==e)e.focus();
+  if(v)v=/\)$/.test(v)&&/^=\(/.test(v)?v.slice(0,-1)+'+':/\+$/.test(v)?v:v+'+';
+  e.value=v;e.setSelectionRange(v.length,v.length);e.scrollLeft=1e4;fresh=null;dirty={...dirty,collected:v};paint();keep();
+}
 function salesPage(){
   const g=segs(ym),nowM=ym===today().slice(0,7),narrow=innerWidth<=680;
   return `<section class="band"><div class="wrap"><div class="per"><h1>${fd(ym+'-01',{month:'long',year:'numeric'})}</h1></div>
@@ -462,7 +490,7 @@ function salesPage(){
   <dl>${F.map(([f,l])=>`<div><dt>${l}</dt><dd>${o('m.'+f)}</dd></div>`).join('')}<div class="full"><dt>Total employee pay</dt><dd>${o('m.pay')}</dd></div></dl></div></div></section>
   ${monthRow(ym.slice(0,4),ym)}
   <div class="wrap"><form class="entry" id="entry"><h2>Enter a day</h2><input type="date" id="eDate" aria-label="Date" required>
-  ${F.map(([f,l])=>`<label for="e-${f}">${l}<input class="m" id="e-${f}" data-e="${f}" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>`).join('')}
+  ${F.map(([f,l])=>f==='collected'?`<div class="sumbox"><label for="e-collected">${l}</label><div><input class="m" id="e-collected" data-e="collected" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-describedby="sumLine"><button type="button" id="plus" aria-label="Add another shift’s amount">+</button></div><p id="sumLine" hidden></p></div>`:`<label for="e-${f}" class="f-${f}">${l}<input class="m" id="e-${f}" data-e="${f}" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>`).join('')}
   <div class="sum">Day total <output data-o="e.total"></output><br>Take home <output data-o="e.home"></output></div><button class="main" id="eSave">Save day</button></form></div>
   <section class="wrap body">${g.map(([a,b],i)=>`<details class="wk" ${!narrow||(nowM?today()>=a&&today()<=b:i===0)?'open':''}><summary><h2>Week ${i+1}</h2><span class="soft">${short(a)} – ${short(b)}</span><span>${o('w.total.'+a)}</span></summary>
   <table class="day"><thead><tr><th>Date</th>${F.map(f=>`<th>${f[1]}</th>`).join('')}<th>Day total</th></tr></thead><tbody>${
@@ -607,7 +635,7 @@ function planImport(text){
   for(const x of everyBill()){have.set(key(x.no,x.company),x);near.set(x.date+'|'+cents(x.amount),x)}
   const P={add:[],same:0,twice:[],differ:[],maybe:[],bad:[],fresh:new Set()};
   for(const r of R.slice(hi+1)){
-    const no=(r[C.no]||'').replace(/\.0$/,''),co=r[C.co]||'',date=isoDate(r[C.d]||''),amount=parse(r[C.a]||'');
+    const no=(r[C.no]||'').replace(/\.0$/,''),co=r[C.co]||'',date=isoDate(r[C.d]||''),amount=strict(r[C.a]||'');
     if(/^total$/i.test(r[0]))continue;
     if(!no||no.length>40||!co||co.length>80||!date||typeof amount!=='number'){P.bad.push(r.join(', '));continue}
     const k=key(no,co),x={no,company:names.get(low(co))||co,date,amount},t=`${no}, ${x.company}, ${short(date)} ${date.slice(0,4)}, ${usd(cents(amount))}`,o=have.get(k);
@@ -626,7 +654,7 @@ function planHours(text){
   if(hi<0)return null;const h=R[hi],C=T.map(t=>at(h,t[1].toLowerCase())),ce=at(h,'employee'),cd=at(h,'date'),cr=at(h,'rate'),co=at(h,'owes','owe');
   const ids=new Map([...S.employees].map(([i,e])=>[low(e.name),i])),E=new Map(),W=new Map(),seen=new Set(),P={kind:'hours',same:0,differ:[],twice:[],bad:[],E,W};let last='';
   for(const r of R.slice(hi+1)){
-    const name=r[ce]||'',date=isoDate(r[cd]||''),t=C.map(c=>c<0?null:hhmm(r[c])),owe=co<0?null:parse(r[co]||''),rate=cr<0?null:parse(r[cr]||'');
+    const name=r[ce]||'',date=isoDate(r[cd]||''),t=C.map(c=>c<0?null:hhmm(r[c])),owe=co<0?null:strict(r[co]||''),rate=cr<0?null:strict(r[cr]||'');
     if(!name||name.length>40||!date||t.includes(undefined)||owe===undefined||rate===undefined||(rate??0)<0||!t[0]!==!t[1]||!t[2]!==!t[3]||(t[2]&&!t[0])){P.bad.push(r.join(', '));continue}
     if(!t[0]&&!owe)continue;
     const n=low(name),what=`${name}, ${short(date)} ${date.slice(0,4)}`;if(seen.has(n+date)){P.twice.push(what);continue}seen.add(n+date);
@@ -650,7 +678,7 @@ function planNet(text){
   for(const r of R.slice(hi+1)){
     if(/^total:?$/i.test(r[0]))continue;const m=MM.find(m=>low(r[0])===low(mname(m,'long'))||low(r[0])===low(mname(m,'short'))||new RegExp('^20\\d\\d-'+m+'$').test(r[0]));
     if(!m||seen.has(m)){P.bad.push(r.join(', '));continue}seen.add(m);
-    for(const[y,i]of ys){const v=parse(r[i]||'');if(v===null)continue;const t=mname(m,'long')+' '+y;if(v===undefined){P.bad.push(t+': '+r[i]);continue}
+    for(const[y,i]of ys){const v=strict(r[i]||'');if(v===null)continue;const t=mname(m,'long')+' '+y;if(v===undefined){P.bad.push(t+': '+r[i]);continue}
       const o=db.peek('monthly/'+y)?.m?.[m],x={y,m,v};
       if(typeof o!=='number')P.add.push(x);else if(cents(o)===cents(v))P.same++;else P.differ.push({...x,t:`${t}. App: ${usd(cents(o))}. File: ${usd(cents(v))}`})}
   }
@@ -678,7 +706,7 @@ function planSales(text){
   if(hi<0)return null;const h=R[hi],cd=at(h,'date'),C=F.map(([,l])=>at(h,l)),seen=new Set(),P={kind:'sales',add:[],same:0,differ:[],twice:[],bad:[],swap:false};
   const text4=x=>F.map(([f,l])=>l+' '+(typeof x?.[f]==='number'?usd(cents(x[f])):'blank')).join(', ');
   for(const r of R.slice(hi+1)){
-    if(/^(total|employee pay)$/i.test(r[cd]))continue;const date=isoDate(r[cd]||''),v=C.map(c=>parse(r[c]||''));
+    if(/^(total|employee pay)$/i.test(r[cd]))continue;const date=isoDate(r[cd]||''),v=C.map(c=>strict(r[c]||''));
     if(!date||v.includes(undefined)){P.bad.push(r.join(', '));continue}if(v.every(x=>x===null))continue;
     const what=short(date)+' '+date.slice(0,4);if(seen.has(date)){P.twice.push(what);continue}seen.add(date);
     const old=db.peek('sales/'+date),x={},full={};let clash=false;
@@ -903,7 +931,7 @@ function paint(){
   if($('#entry')){if(!dirty){if(act?.id!=='eDate')$('#eDate').value=entryDate;for(const[f]of F)$('#e-'+f).value=plain(S.sales.get(entryDate)?.[f])}
     /* only what was typed is held back; the other boxes keep following the saved day */
     else{if(act?.id!=='eDate')$('#eDate').value=entryDate;for(const[f]of F)if($('#e-'+f)!==act)$('#e-'+f).value=f in dirty?dirty[f]:plain(S.sales.get(entryDate)?.[f])}
-    $('#eSave').disabled=lock||entryDate.slice(0,4)!==subYear}
+    paintCalc();$('#eSave').disabled=lock||entryDate.slice(0,4)!==subYear}
   for(const b of $$('.add button'))b.disabled=lock;
   years();paintExtra();paintEmps();
   const v=numbers();
@@ -937,13 +965,14 @@ app.addEventListener('focusin',e=>{fresh=null;if(e.target.classList.contains('m'
 app.addEventListener('mouseup',e=>{if(e.target===fresh){e.preventDefault();pickAll(fresh)}fresh=null});
 app.addEventListener('change',e=>{if(e.target.id==='impSwap'&&imp){imp.swap=e.target.checked;drawImport();$('#impSwap').focus()}if(e.target.id==='impFile'){const f=e.target.files[0];e.target.value='';loadImport(f)}});
 app.addEventListener('keydown',()=>{fresh=null});
+app.addEventListener('mousedown',e=>{if(e.target.closest?.('#plus'))e.preventDefault()});
 app.addEventListener('input',e=>{const t=e.target;if(t.classList.contains('m')&&beside(t)&&/^[\d.]/.test(t.value)){const n=t.selectionStart+1;t.value='$'+t.value;t.setSelectionRange(n,n)}});
 app.addEventListener('input',e=>{if(e.target.dataset.e){dirty={...dirty,[e.target.dataset.e]:e.target.value};paint();keep()}});
 app.addEventListener('keydown',e=>{const t=e.target;if(!t.dataset?.p||isTime(t)||!['Enter','ArrowDown','ArrowUp'].includes(e.key))return;
   e.preventDefault();const up=e.key==='ArrowUp',col=$$(/^monthly/.test(t.dataset.p)?'[data-p="'+t.dataset.p+'"]':'[data-p][data-f="'+t.dataset.f+'"]').filter(x=>!isTime(x)&&x.offsetParent&&(!t.closest('.all,.ch')||x.closest('table')===t.closest('table'))),n=col[col.indexOf(t)+(up?-1:1)];n?n.focus():t.blur()});
 app.addEventListener('submit',e=>{e.preventDefault();
   if(e.target.id==='entry'){const p={};for(const[f]of F){const el=$('#e-'+f);p[f]=parse(el.value);if(p[f]===undefined){el.setAttribute('aria-invalid','true');note('“'+el.value+'” isn’t an amount. Use numbers, like 1250.50.');el.focus();return}el.removeAttribute('aria-invalid')}
-    if(!failed)note('');for(const f in p)if(p[f]===(S.sales.get(entryDate)?.[f]??null))delete p[f];
+    if(!failed)note('');const t=dirty&&'collected'in dirty?dirty.collected:savedCalc();p.formula=t&&isCalc(t)&&typeof p.collected==='number'?tidy(t):null;for(const f in p)if(p[f]===(S.sales.get(entryDate)?.[f]??null))delete p[f];
     dirty=null;if(Object.keys(p).length)save('sales/'+entryDate,p,{date:entryDate});else{paint();if(!failed&&!queue.size)say('Saved')}keep()}
   if(e.target.id==='billForm')saveBill();
   if(e.target.id==='addCo')addCompany();
@@ -953,6 +982,7 @@ app.addEventListener('submit',e=>{e.preventDefault();
 app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const D=b.dataset;
   if(D.hm){hm=D.hm;week=startWeek(hm);go();$('#hm-'+hm).focus({preventScroll:true})}
   if(D.wk){week=D.wk;go();$('#wk-'+week).focus({preventScroll:true})}
+  if(b.id==='plus')plusTap();
   if(D.m){ym=D.m;if(!dirty)entryDate=ym===today().slice(0,7)?today():ym+'-01';if(view==='sales'){go();$('#mo-'+ym)?.focus({preventScroll:true});if(b.closest('.yr'))scrollTo(0,0)}}
   if(D.so){so={by:D.so,down:so.by===D.so&&!so.down};try{localStorage.setItem('billSort',JSON.stringify(so))}catch{}paint()}
   if(D.te){empShut.has(D.te)?empShut.delete(D.te):empShut.add(D.te);try{localStorage.setItem('empShut',JSON.stringify([...empShut]))}catch{}paintEmps()}

@@ -71,7 +71,7 @@ const query=(name,where)=>({
   onSnapshot(next){const run=()=>{const list=Object.keys(docs).filter(p=>p.split('/')[0]===name&&where.every(([f,op,x])=>test(docs[p][f],op,x))).sort().map(p=>snap(p.split('/')[1],copy(docs[p])));next({docs:list,size:list.length,metadata:{fromCache:false}})};
     subs.add(run);setTimeout(()=>subs.has(run)&&run());return()=>subs.delete(run)}});
 const db={collection:n=>query(n,[]),
-  peek:p=>copy(docs[p]??null),
+  peek:p=>copy(docs[p]??null),dump:()=>copy(docs),
   /* many records in one go (an import): all of them are saved or none; null takes a record out */
   async bulk(list){
     const old=pending(),P=pending(),all={...read()},on=!!sync();
@@ -111,7 +111,7 @@ async function saveFile(filename,data,type){
     try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')throw{code:'declined'}}}
   const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);
 }
-window.claude={use:async n=>n==='db'?db:n==='downloads'?{save:({filename,data})=>saveFile(filename,data,'text/csv')}:null};
+window.claude={use:async n=>n==='db'?db:n==='downloads'?{save:({filename,data,type})=>saveFile(filename,data,type||'text/csv')}:null};
 
 /* ---------- back up and restore ---------- */
 const day=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -224,6 +224,7 @@ dl .full{grid-column:1/-1}dt{font-size:14px}dd{margin:0;font-size:20px;font-weig
 <div class="wrap ybar" id="yAsk" role="alertdialog" aria-labelledby="yMsg" hidden><span id="yMsg"></span><button class="main" id="yYes">Delete</button><button class="quiet" id="yKeep">Keep it</button></div>
 <div id="note" hidden><div class="wrap" id="noteText" role="alert"></div></div>
 <main id="app"></main>
+<section class="wrap allbox" id="allBox" hidden><h2>Download a full year</h2><p>Sales, employee hours, net revenue and invoices in one file.</p><div class="foot"><label for="allYear">Year<select id="allYear"></select></label><button id="allCsv">Download year (CSV)</button><button id="allPdf">Download year (PDF)</button></div><p id="allMsg" role="status" hidden></p></section>
 <nav class="dock" aria-label="Pages"><a href="#sales"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-2.3-1.6L14.300 21 12 19.400 9.700 21l-2.400-1.600L5 21z"/><path d="M9 8h6M9 12h6"/></svg>Sales</a><a href="#hours"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/></svg><span class="lg">Employee hours</span><span class="sm">Hours</span></a><a href="#compare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-9M15 6h6v6"/></svg>Net Revenue</a><a href="#invoices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg>Invoices</a></nav>
 
 <style>
@@ -267,6 +268,7 @@ td b{font-weight:600}td .l{display:none}
 .bill{grid-template-columns:repeat(4,minmax(0,1fr))}.bill .go{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}.bill .go .main{min-width:200px}.bill h2{grid-column:1/-1}
 .co{margin-top:16px}.co p{flex:1 1 100%;margin:0}select[aria-invalid=true]{border-color:var(--bad);outline:1px solid var(--bad)}
 .imp{background:var(--mist);border-radius:12px;padding:18px;margin-top:16px;outline:0}.imp[hidden]{display:none}.imp .main{background:var(--green);border-color:var(--green);color:var(--on)}.imp h2{font-size:22px;margin:0 0 8px}.imp p{margin:4px 0}.imp details{margin-top:8px}.imp summary{cursor:pointer;min-height:44px;align-content:center}.tick{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600}.tick input{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--green)}.imp ul{margin:4px 0;padding-left:20px;font-size:14px;overflow-wrap:anywhere}
+.allbox{margin-top:28px;margin-bottom:28px}.allbox h2{font-size:22px;margin:0 0 4px}.allbox p{margin:0}.allbox .foot{align-items:flex-end;margin-top:12px}.allbox label{font-size:14px;font-weight:500}.allbox select{display:block;min-width:130px}#allMsg{margin-top:10px;font-weight:600}
 .sort{display:flex;gap:8px;align-items:center;margin:12px 0 4px}.sort[hidden]{display:none}.sort span{color:var(--soft);font-size:14px;margin-right:4px}.sort button{border-radius:999px;padding:0 16px;min-height:44px;font-weight:600}.sort button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:var(--on)}
 .bl{margin-top:8px}.bl th:nth-child(-n+3),.bl td:nth-child(-n+3){text-align:left}.bl td{padding:8px 6px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.bl td:nth-child(4){font-weight:600;white-space:nowrap}
 .bl td:last-child{white-space:nowrap;width:1%}.bl tfoot td,.bl tfoot td:last-child{background:var(--green);color:var(--on);border:0;padding:14px 10px;font-size:17px;text-align:left;width:auto}.bl tfoot td:nth-child(2){text-align:right;padding-inline:6px;white-space:nowrap}.bl tbody td:first-child{padding-left:0}
@@ -928,6 +930,7 @@ const isTime=el=>el.tagName==='SELECT';
 const beside=el=>!!el.closest('.all');
 const show=(el,v)=>{if(isTime(el)){v=v||'';for(const x of $$('[data-odd]',el))if(x.value!==v)x.remove();if(v&&![...el.options].some(x=>x.value===v)){const n=new Option(clock(v),v);n.dataset.odd=1;el.add(n,1)}el.value=v}else el.value=beside(el)&&typeof v==='number'?(v<0?'-':'')+'$'+plain(Math.abs(v)):plain(v);el.removeAttribute('aria-invalid')};
 function paint(){
+  paintAll();
   if($('#impGo'))$('#impGo').hidden=!db?.bulk;
   const act=document.activeElement,lock=!ready||gone;
   for(const el of $$('[data-p]')){el.disabled=lock;if(el!==act&&el.getAttribute('aria-invalid')!=='true')show(el,stored(el))}
@@ -1000,6 +1003,100 @@ app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
   if(b.id==='bCancel'){billMsg('');bill=blank();$$('[data-b]').forEach(e=>e.removeAttribute('aria-invalid'));if(!failed)note('');paint();keep()}
   if(b.id==='impGo')$('#impFile').click();if(D.imp==='no'){imp=null;drawImport()}if(D.imp==='yes'){b.disabled=true;imp.kind==='hours'?runHours():imp.kind==='sales'?runSales():imp.kind==='net'?runNet():runImport()}
   if(b.id==='csv')csv();if(b.id==='csvY')csv(true)});
+/* ---------- one year, everything in one file ---------- */
+/* all records are put in the app's own maps for a moment, so the totals come from the same code as the pages, then put back */
+function withAll(f){
+  const D=db.dump(),C=['sales','pay','weeks','employees','companies','years','monthly','invoices'],old=C.map(c=>[c,[...S[c]]]);
+  try{for(const c of C)S[c].clear();for(const k in D){const i=k.indexOf('/'),c=k.slice(0,i);if(S[c])S[c].set(k.slice(i+1),D[k])}return f()}
+  finally{for(const[c,l]of old){S[c].clear();for(const[k,v]of l)S[c].set(k,v)}}
+}
+const inUse=()=>{const y=new Set();for(const k of S.sales.keys())y.add(k.slice(0,4));for(const[k,v]of S.monthly)if(MM.some(m=>typeof v.m?.[m]==='number'))y.add(k);
+  for(const v of S.invoices.values())if(!v.gone&&v.date)y.add(v.date.slice(0,4));for(const w of S.weeks.values())if(w.start&&[0,1,2,3,4,5,6].some(i=>dayMins(w.days?.[i])||w.days?.[i]?.owe))y.add(payMonth(w.start).slice(0,4));return[...y].sort()};
+/* the year beside the year before; changes only for months that both have */
+const netRows=y=>{const a=MM.map(m=>cell(y,m)),b=MM.map(m=>cell(String(y-1),m)),l=MM.map((m,i)=>[a[i],b[i]]),row=(t,x,z,p,q)=>({t,a:x,b:z,d:q?p-q:null,p:q?((p-q)/Math.abs(q)*100).toFixed(1)+'%':''}),two=l.filter(([x,z])=>x.has&&z.has),n=(k,i)=>k.reduce((t,x)=>t+x[i].c,0);
+  return a.some(x=>x.has)?{rows:MM.map((m,i)=>row(mname(m,'long'),a[i].has?a[i].c:null,b[i].has?b[i].c:null,a[i].has&&b[i].has?a[i].c:0,a[i].has&&b[i].has?b[i].c:0)),tot:row('Total',n(l,0),b.some(x=>x.has)?n(l,1):null,n(two,0),n(two,1)),two:two.length}:null};
+function gather(which){return withAll(()=>{
+  const ys=inUse().filter(y=>y===which);
+  return{years:ys.map(y=>{
+    const bills=[...S.invoices.values()].filter(x=>!x.gone&&x.date?.startsWith(y)).sort((a,b)=>a.date.localeCompare(b.date)||(a.at||0)-(b.at||0));
+    const sales=[...S.sales].filter(([k,d])=>k.startsWith(y)&&F.some(([f])=>typeof d[f]==='number')).sort((a,b)=>a[0].localeCompare(b[0])).map(([date,d])=>({date,n:F.map(([f])=>typeof d[f]==='number'?cents(d[f]):null)}));
+    const hours=[];for(const w of S.weeks.values()){if(!w.start||payMonth(w.start).slice(0,4)!==y)continue;for(let i=0;i<7;i++){const d=w.days?.[i];if(!d||(!T.some(([f])=>d[f])&&!d.owe))continue;const e=S.employees.get(w.emp);hours.push({week:w.start,date:plus(w.start,i),name:e?.name||'Former employee',order:e?.order||0,t:T.map(([f])=>d[f]||''),mins:dayMins(d),rate:cents(rateOf(w)),owe:cents(d.owe),pay:dayPay(w,i)})}}
+    hours.sort((a,b)=>a.date.localeCompare(b.date)||a.order-b.order||a.name.localeCompare(b.name));
+    const months=MM.map(m=>{const k=y+'-'+m,t=add(k+'-01',k+'-31'),l=bills.filter(x=>x.date.slice(0,7)===k),c=cell(y,m);return{m,t,net:c.has?c.c:null,bills:l.length,bill:l.reduce((n,x)=>n+cents(x.amount),0),pay:segs(k).reduce((n,s)=>n+segPay(s),0)}});
+    const sum=f=>months.reduce((n,x)=>n+f(x),0),tot={net:months.some(x=>x.net!==null)?sum(x=>x.net||0):null,bill:sum(x=>x.bill),bills:sum(x=>x.bills),pay:sum(x=>x.pay),home:sum(x=>x.t.home),sales:sum(x=>x.t.total),n:sum(x=>x.t.n),f:F.map(([f])=>sum(x=>x.t[f]))};
+    return{y,sales,hours,bills,months,tot,net:netRows(y)};
+  })}})}
+const ALLM=['Month','Net revenue','Invoices','Employee pay','Net profit','Daily sales total','Take home'];
+const allRow=(x,l,f)=>[l,x.net===null?'':f(x.net),f(x.bill),f(x.pay),x.net===null?'':f(x.net-x.bill-x.pay),f(x.sales??x.t.total),f(x.home??x.t.home)];
+function allCsv(G){
+  const d2=c=>(c/100).toFixed(2),R=[["Sunny's Liquors, all records"],['Downloaded',today()],[]],sec=(t,h)=>{R.push([t],h)};
+  for(const Y of G.years){sec('SUMMARY '+Y.y,ALLM);for(const x of Y.months)R.push(allRow(x,Y.y+'-'+x.m,d2));R.push(allRow(Y.tot,'Total '+Y.y,d2),[])}
+  for(const Y of G.years)if(Y.net){sec('NET REVENUE',['Month',Y.y,Y.y-1,'Change','Change %']);for(const x of[...Y.net.rows,Y.net.tot])R.push([x.t,...[x.a,x.b,x.d].map(c=>c===null?'':d2(c)),x.p]);R.push([])}
+  sec('DAILY SALES',['Date','Day',...F.map(f=>f[1]),'Day total','Take home']);for(const Y of G.years)for(const s of Y.sales)R.push([s.date,fd(s.date,{weekday:'short'}),...s.n.map(x=>x===null?'':d2(x)),d2(s.n[0]+s.n[2]),d2(s.n[1]-s.n[0])]);R.push([]);
+  sec('EMPLOYEE HOURS',['Date','Day','Employee',...T.map(t=>t[1]),'Hours','Rate','Owes','Pay']);for(const Y of G.years)for(const h of Y.hours)R.push([h.date,fd(h.date,{weekday:'short'}),h.name,...h.t,(h.mins/60).toFixed(2),d2(h.rate),h.owe?d2(h.owe):'',d2(h.pay)]);R.push([]);
+  sec('INVOICES',['Invoice date','Invoice number','Company','Invoice total']);for(const Y of G.years)for(const b of Y.bills)R.push([b.date,b.no,b.company,d2(cents(b.amount))]);
+  const q=x=>{x=String(x??'');if(/^[=+@\t]|^-(?!\d)/.test(x))x="'"+x;return /[",\r\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x};
+  return '\ufeff'+R.map(r=>r.map(q).join(',')).join('\r\n');
+}
+/* a small PDF writer: letter pages, the built-in Helvetica, tables with repeated headings */
+const HW=[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+const ansi=t=>[...String(t??'')].map(c=>({'’':'\x92','‘':'\x91','“':'\x93','”':'\x94','–':'\x96','—':'\x97','…':'\x85','€':'\x80'})[c]||(c.charCodeAt(0)>255||c<' '?'?':c)).join('');
+const wide=(t,z)=>[...t].reduce((n,c)=>n+(HW[c.charCodeAt(0)-32]||556),0)*z/1000;
+async function allPdf(G){
+  const P=[],X0=40,X1=572;let c,y,sec='';const E=t=>t.replace(/[\\()]/g,'\\$&'),n2=x=>x.toFixed(2);
+  const text=(t,x,yy,z,b)=>{c.push(`BT /${b?'B':'R'} ${z} Tf ${n2(x)} ${n2(yy)} Td (${E(t)}) Tj ET`)};
+  const page=()=>{c=[];P.push({c,sec});y=750};
+  const title=(t,sub)=>{sec=ansi(t);page();text(sec,X0,y-8,18,1);y-=28;if(sub){text(ansi(sub),X0,y,10);y-=16}y-=6};
+  /* cols: [heading, width, right-aligned] ; rows: arrays, or {b:[...]} for a bold total */
+  const table=(cols,rows,z=9,h=13.5)=>{
+    const k=(X1-X0)/cols.reduce((n,q)=>n+q[1],0),xs=[];let x=X0;for(const q of cols){xs.push([x,x+q[1]*k]);x+=q[1]*k}
+    const line=(r,b)=>r.forEach((t,i)=>{t=ansi(t);if(!t)return;const w=xs[i][1]-xs[i][0]-6,f=b?1.07:1;if(!cols[i][2]&&wide(t,z)*f>w){while(t.length>1&&wide(t+'..',z)*f>w)t=t.slice(0,-1);t+='..'}text(t,cols[i][2]?xs[i][1]-3-wide(t,z)*(b?1.03:1):xs[i][0]+3,y,z,b)});
+    const head=()=>{c.push(`0.86 0.95 0.89 rg ${X0} ${n2(y-4)} ${X1-X0} ${h+1} re f 0 g`);line(cols.map(q=>q[0]),1);y-=h+2};
+    if(y<100)page();head();
+    for(const r of rows){if(y<54){page();head()}if(r.b){c.push(`0.6 G 0.5 w ${X0} ${n2(y+h-4)} m ${X1} ${n2(y+h-4)} l S 0 G`);line(r.b,1);y-=h+3}else{line(r);y-=h}}
+    y-=12;
+  };
+  const u=x=>x===null?'':usd(x),dn=d=>fd(d,{month:'short',day:'numeric',year:'numeric'}),dw=d=>fd(d,{weekday:'short'});
+  for(const Y of G.years){
+    title(Y.y+' Summary',`Sunny’s Liquors. Downloaded ${dn(today())}. Net profit is net revenue minus invoices and employee pay.`);
+    table([['Month',72],...ALLM.slice(1).map(t=>[t,80,1])],[...Y.months.map(x=>allRow(x,mname(x.m,'long'),u)),{b:allRow(Y.tot,'Total',u)}]);
+    table([['Daily sales',120],...F.map(f=>[f[1],90,1])],[{b:[Y.tot.n+' days entered',...Y.tot.f.map(u)]}]);
+  }
+  for(const Y of G.years)if(Y.net){title(Y.y+' Net revenue',Y.net.tot.b===null?'':`Changes compare only the months entered in both years (${Y.net.two}).`);const f=x=>[x.t,u(x.a),u(x.b),u(x.d),x.p];
+    table([['Month',100],[Y.y,100,1],[String(Y.y-1),100,1],['Change',100,1],['Change %',80,1]],[...Y.net.rows.map(f),{b:f(Y.net.tot)}])}
+  const groups=(l,key)=>{const g=new Map();for(const x of l){const k=key(x);if(!g.has(k))g.set(k,[]);g.get(k).push(x)}return[...g]},ml=k=>mname(k.slice(5,7),'long');
+  for(const Y of G.years)if(Y.sales.length){title(Y.y+' Daily sales','Day total is cash reported plus credit/debit. Take home is cash collected minus cash reported.');
+    const add4=l=>F.map((_,i)=>l.reduce((n,x)=>n+(x.n[i]||0),0)),fin=n=>[...n.map(u),u((n[0]||0)+(n[2]||0)),u((n[1]||0)-(n[0]||0))];
+    table([['Date',78],['Day',30],...F.map(f=>[f[1],76,1]),['Day total',72,1],['Take home',68,1]],groups(Y.sales,x=>x.date.slice(0,7)).flatMap(([k,l])=>[...l.map(s=>[dn(s.date),dw(s.date),...fin(s.n)]),{b:[ml(k),'',...fin(add4(l))]}]).concat({b:['Total '+Y.y,'',...fin(add4(Y.sales))]}))}
+  for(const Y of G.years)if(Y.hours.length){title(Y.y+' Employee hours','Each week counts in the month that has most of its days.');
+    const tt=(a,b)=>a||b?(a?clock(a):'?')+' - '+(b?clock(b):'?'):'',tot=(l,t)=>({b:[t,'','','','',(l.reduce((n,x)=>n+x.mins,0)/60).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}),'',u(l.reduce((n,x)=>n+x.owe,0)),u(l.reduce((n,x)=>n+x.pay,0))]});
+    table([['Date',86],['Day',28],['Employee',70],['Shift 1',94],['Shift 2',94],['Hours',44,1],['Rate',42,1],['Owes',54,1],['Pay',64,1]],groups(Y.hours,x=>x.week).flatMap(([k,l])=>[...l.map(x=>[dn(x.date),dw(x.date),x.name,tt(x.t[0],x.t[1]),tt(x.t[2],x.t[3]),(x.mins/60).toFixed(2),u(x.rate),x.owe?u(x.owe):'',u(x.pay)]),tot(l,'Week '+short(k))]).concat(tot(Y.hours,'Total '+Y.y)),8.5,12.5)}
+  for(const Y of G.years)if(Y.bills.length){title(Y.y+' Invoices');const s=l=>u(l.reduce((n,x)=>n+cents(x.amount),0)),many=n=>n+(n===1?' invoice':' invoices');
+    table([['Invoice date',100],['Invoice number',120],['Company',220],['Invoice total',90,1]],groups(Y.bills,x=>x.date.slice(0,7)).flatMap(([k,l])=>[...l.map(x=>[dn(x.date),x.no,x.company,u(cents(x.amount))]),{b:[ml(k),many(l.length),'',s(l)]}]).concat({b:['Total '+Y.y,many(Y.bills.length),'',s(Y.bills)]}))}
+  P.forEach((p,i)=>{c=p.c;text("Sunny's Liquors, "+p.sec,X0,28,8);const t=`Page ${i+1} of ${P.length}`;text(t,X1-wide(t,8),28,8)});
+  const bytes=t=>Uint8Array.from(t,x=>x.charCodeAt(0)),out=[],at=[];let len=0;const put=t=>{const b=typeof t==='string'?bytes(t):t;out.push(b);len+=b.length};
+  const obj=(n,t)=>{at[n]=len;put(n+' 0 obj\n'+t+'\nendobj\n')};put('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n');
+  obj(1,'<</Type/Catalog/Pages 2 0 R>>');obj(2,`<</Type/Pages/Count ${P.length}/Kids[${P.map((_,i)=>5+i*2+' 0 R').join(' ')}]>>`);
+  obj(3,'<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>');obj(4,'<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>');
+  for(let i=0;i<P.length;i++){
+    let b=bytes(P[i].c.join('\n')),z='';if(window.CompressionStream)try{b=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());z='/Filter/FlateDecode'}catch{}
+    obj(5+i*2,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</R 3 0 R/B 4 0 R>>>>/Contents ${6+i*2} 0 R>>`);
+    at[6+i*2]=len;put(`${6+i*2} 0 obj\n<</Length ${b.length}${z}>>\nstream\n`);put(b);put('\nendstream\nendobj\n')}
+  const x=len;put(`xref\n0 ${at.length}\n0000000000 65535 f \n`+at.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size ${at.length}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);
+  const all=new Uint8Array(len);let o=0;for(const b of out){all.set(b,o);o+=b.length}return all;
+}
+function paintAll(){
+  const b=$('#allBox');b.hidden=!db?.dump||!dl;if(b.hidden)return;const e=$('#allYear'),h=listed().slice().reverse().map(y=>`<option>${esc(y)}</option>`).join(''),pick=e.dataset.on===yr&&e.value||yr;
+  if(e.dataset.h!==h||e.dataset.on!==yr){e.innerHTML=h;e.dataset.h=h;e.dataset.on=yr;e.value=pick;if(!e.value)e.value=yr;$('#allMsg').hidden=true}
+}
+$('#allBox').onclick=async e=>{
+  const pdf=e.target.id==='allPdf';if(!pdf&&e.target.id!=='allCsv')return;const m=$('#allMsg'),tell=t=>{m.hidden=!t;m.textContent=t},w=$('#allYear').value,bs=[$('#allCsv'),$('#allPdf')];
+  if(!ready||gone)return tell('Your records are still loading. Try again in a few seconds.');
+  document.activeElement?.blur?.();const G=gather(w);if(!G.years.length)return tell('There are no records for '+w+' yet.');
+  bs.forEach(b=>b.disabled=true);tell('Getting your file ready…');const name='sunnys-liquors-'+w;
+  try{await dl.save(pdf?{filename:name+'.pdf',data:await allPdf(G),type:'application/pdf'}:{filename:name+'.csv',data:allCsv(G)});tell('Downloaded.')}catch(x){tell(x?.code==='declined'?'':'The file could not be downloaded here.')}
+  bs.forEach(b=>b.disabled=false);
+};
 async function csv(year){
   const q=x=>{x=String(x??'');if(/^[=+@\t]|^-(?!\d)/.test(x))x="'"+x;return /[",\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x},d2=c=>(c/100).toFixed(2);let R,name;const Y=ym.slice(0,4);
   if(year){const k=['reported','collected','credit','tax','total','pay','net','home'];R=[['Month','Cash reported','Cash collected','Credit/debit','Tax collected','Grand total','Employee pay','After pay','Take home']];for(const n of MM){const m=Y+'-'+n,t=month(m);t.net=t.total-t.pay;R.push([m,...k.map(x=>d2(t[x]))])}name='sales-'+Y}

@@ -58,7 +58,8 @@ const same=(a,b)=>{if(!isMap(a)||!isMap(b))return JSON.stringify(a)===JSON.strin
 /* leave out empty groups (they would wipe the online group) and, for a new record, blanks (another device may have filled them) */
 const trim=(o,blanks)=>{const n={};for(const k in o){const v=isMap(o[k])?trim(o[k],blanks):o[k];if(isMap(v)?Object.keys(v).length:!(blanks&&v===null))n[k]=v}return n};
 /* the waiting list is written before the record itself, so a change can't be saved here and missed online */
-const wait=(p,patch)=>{if(!sync()||!Object.keys(patch).length)return;const P=pending(),o=P[p];P[p]=!o?{p:patch}:'r'in o?{r:merge(o.r||{},patch)}:{p:merge(o.p,patch)};try{put(PKEY,P)}catch{throw{code:'quota_exceeded',message:'This browser could not save.'}}setTimeout(()=>{window.sunnysCloud?.push();cloudPanel()})};
+const line=(P,p,patch)=>{const o=P[p];if(Object.keys(patch).length)P[p]=!o?{p:patch}:'r'in o?{r:merge(o.r||{},patch)}:{p:merge(o.p,patch)}};
+const wait=(p,patch)=>{if(!sync()||!Object.keys(patch).length)return;const P=pending();line(P,p,patch);try{put(PKEY,P)}catch{throw{code:'quota_exceeded',message:'This browser could not save.'}}setTimeout(()=>{window.sunnysCloud?.push();cloudPanel()})};
 let docs={};try{docs=read()}catch{}const subs=new Set();
 const fire=()=>{for(const f of [...subs])f()};
 const write=d=>{try{localStorage.setItem(KEY,JSON.stringify(d))}catch{throw{code:'quota_exceeded',message:'This browser could not save.'}}docs=d};
@@ -69,7 +70,15 @@ const query=(name,where)=>({
   where:(f,op,x)=>query(name,[...where,[f,op,x]]),limit:()=>query(name,where),
   onSnapshot(next){const run=()=>{const list=Object.keys(docs).filter(p=>p.split('/')[0]===name&&where.every(([f,op,x])=>test(docs[p][f],op,x))).sort().map(p=>snap(p.split('/')[1],copy(docs[p])));next({docs:list,size:list.length,metadata:{fromCache:false}})};
     subs.add(run);setTimeout(()=>subs.has(run)&&run());return()=>subs.delete(run)}});
-const db={collection:n=>query(n,[]),doc:p=>({
+const db={collection:n=>query(n,[]),
+  /* many records in one go (an import): all of them are saved or none */
+  async bulk(list){
+    const old=pending(),P=pending(),all={...read()},on=!!sync();
+    for(const[p,d]of list){const had=all[p];if(on)line(P,p,trim(copy(d),!had));all[p]=had?merge(had,copy(d)):copy(d)}
+    if(on)try{put(PKEY,P)}catch{throw{code:'quota_exceeded'}}
+    try{write(all)}catch(e){if(on)put(PKEY,old);throw e}
+    fire();if(on)setTimeout(()=>{window.sunnysCloud?.push();cloudPanel()})},
+  doc:p=>({
   async set(d){wait(p,trim(copy(d),true));const all=read();write({...all,[p]:sync()&&all[p]?merge(all[p],trim(copy(d),true)):copy(d)});fire()},
   async update(d){const all=read();if(!all[p])throw{code:'invalid_argument',message:'No such record'};wait(p,trim(copy(d)));write({...all,[p]:merge(all[p],copy(d))});fire()}})};
 addEventListener('storage',e=>{if(e.key===KEY){docs=read();fire();panel()}if(e.key===PKEY||e.key===SKEY)cloudPanel()});
@@ -254,6 +263,7 @@ td b{font-weight:600}td .l{display:none}
 .emp td select{padding:0 4px}select:disabled{opacity:.55}
 .bill{grid-template-columns:repeat(4,minmax(0,1fr))}.bill .go{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}.bill .go .main{min-width:200px}.bill h2{grid-column:1/-1}
 .co{margin-top:16px}.co p{flex:1 1 100%;margin:0}select[aria-invalid=true]{border-color:var(--bad);outline:1px solid var(--bad)}
+.imp{background:var(--mist);border-radius:12px;padding:18px;margin-top:16px;outline:0}.imp[hidden]{display:none}.imp .main{background:var(--green);border-color:var(--green);color:var(--on)}.imp h2{font-size:22px;margin:0 0 8px}.imp p{margin:4px 0}.imp details{margin-top:8px}.imp summary{cursor:pointer;min-height:44px;align-content:center}.imp ul{margin:0;padding-left:20px;font-size:14px;overflow-wrap:anywhere}
 .sort{display:flex;gap:8px;align-items:center;margin:12px 0 4px}.sort[hidden]{display:none}.sort span{color:var(--soft);font-size:14px;margin-right:4px}.sort button{border-radius:999px;padding:0 16px;min-height:44px;font-weight:600}.sort button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:var(--on)}
 .bl{margin-top:8px}.bl th:nth-child(-n+3),.bl td:nth-child(-n+3){text-align:left}.bl td{padding:8px 6px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.bl td:nth-child(4){font-weight:600;white-space:nowrap}
 .bl td:last-child{white-space:nowrap;width:1%}.bl tfoot td,.bl tfoot td:last-child{background:var(--green);color:var(--on);border:0;padding:14px 10px;font-size:17px;text-align:left;width:auto}.bl tfoot td:nth-child(2){text-align:right;padding-inline:6px;white-space:nowrap}.bl tbody td:first-child{padding-left:0}
@@ -378,6 +388,7 @@ async function flush(path,q){
 }
 const settle=()=>{const a=document.activeElement;if(a?.matches?.('input,select'))a.blur()};
 $('#undo').onclick=()=>{settle();if(!ready||gone)return;const u=undo.pop();if(!u)return;
+  if(u.length>30&&db.bulk){bulkSave(u);return}
   for(const[p,patch]of u.reverse()){const[c,i]=p.split('/');loaded(c,i)?save(p,patch,{},true):putBack(p,patch)}
   paint()};
 /* finish what is being typed before a button, link or section acts, and when the app is left: iPhones keep the field active */
@@ -544,7 +555,7 @@ function invoicesPage(){
   <div class="go"><button class="main" id="bSave"></button><button type="button" id="bCancel">Cancel</button><button type="button" class="quiet" id="coDel"></button></div><p id="bMsg" role="alert" hidden></p></form>
   <form class="add co" id="addCo" novalidate><h2>Add a company</h2><label for="cName">Company name<input id="cName" maxlength="80" autocomplete="off"></label><button>Add company</button><p class="soft" id="coMsg" role="status" hidden></p></form></div>
   <section class="wrap body cmp"><h2>${mn} ${yr}</h2><p class="soft" id="none">No invoices in ${mn} yet.</p><div class="sort" id="sort" role="group" aria-label="Sort invoices"><span>Sort by</span><button id="so-date" data-so="date"></button><button id="so-company" data-so="company"></button></div><table class="bl" id="bl"><thead><tr><th>Date</th><th>Invoice number</th><th>Company</th><th>Total</th><th></th></tr></thead><tbody></tbody><tfoot><tr><td colspan="3">Total</td><td>${o('i.t')}</td><td></td></tr></tfoot></table>
-  <div class="foot"><button id="csv" ${dl?'':'hidden'}>Download ${yr} invoices (CSV)</button></div></section>`;
+  <div class="foot"><button id="csv" ${dl?'':'hidden'}>Download ${yr} invoices (CSV)</button><button id="impGo" ${db?.bulk?'':'hidden'}>Import invoices (CSV)</button><input type="file" id="impFile" accept=".csv,text/csv,text/comma-separated-values" hidden></div><div class="imp" id="imp" tabindex="-1" hidden></div></section>`;
 }
 /* saved companies carry over to every year; names on this year's invoices are included too */
 const low=t=>String(t??'').trim().toLowerCase();
@@ -574,6 +585,72 @@ function addCompany(){
 /* the same number typed as 0123, #123 or 12 3 is still the same invoice */
 const sameNo=x=>low(x).replace(/[\s#]/g,'').replace(/^0+(?=.)/,'');
 /* order of the month's list; pressing the chosen one again flips it. Remembered on this device */
+let imp=null;
+/* ---------- import invoices from a CSV with the same columns as the download ---------- */
+function readCsv(t){
+  const R=[];let row=[],c='',q=false;t=t.replace(/^\ufeff/,'');
+  for(let i=0;i<t.length;i++){const x=t[i];
+    if(q){if(x==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=x}
+    else if(x==='"')q=true;else if(x===','){row.push(c);c=''}
+    else if(x==='\n'||x==='\r'){if(x==='\r'&&t[i+1]==='\n')i++;row.push(c);R.push(row);row=[];c=''}else c+=x}
+  row.push(c);R.push(row);return R.map(r=>r.map(x=>x.trim())).filter(r=>r.some(x=>x));
+}
+const isoDate=t=>{let m=/^(\d{4})-(\d\d?)-(\d\d?)$/.exec(t),y,a,b;if(m)[,y,a,b]=m;else{m=/^(\d\d?)\/(\d\d?)\/(\d{4}|\d\d)$/.exec(t);if(!m)return'';[,a,b,y]=m;if(y.length===2)y='20'+y}
+  const s=y+'-'+a.padStart(2,'0')+'-'+b.padStart(2,'0'),d=new Date(+y,a-1,+b);return/^20/.test(y)&&d.getMonth()===a-1&&d.getDate()===+b?s:''};
+const hashId=t=>{let a=0xdeadbeef,b=0x41c6ce57;for(const c of t){const n=c.codePointAt(0);a=Math.imul(a^n,2654435761);b=Math.imul(b^n,1597334677)}return'm'+(a>>>0).toString(36)+(b>>>0).toString(36)};
+function planImport(text){
+  const R=readCsv(text),find=(h,...w)=>h.findIndex(x=>w.some(y=>x.toLowerCase().includes(y)));
+  const hi=R.findIndex(r=>find(r,'company')>=0&&find(r,'date')>=0&&find(r,'total','amount')>=0&&find(r,'number','invoice #','invoice no')>=0);
+  if(hi<0)return null;const h=R[hi],C={no:find(h,'number','invoice #','invoice no'),co:find(h,'company'),d:find(h,'date'),a:find(h,'total','amount')};
+  const key=(n,c)=>sameNo(n)+'|'+low(c),have=new Map(),near=new Map(),names=new Map(companies().map(c=>[low(c),c])),file=new Set();
+  for(const x of everyBill()){have.set(key(x.no,x.company),x);near.set(x.date+'|'+cents(x.amount),x)}
+  const P={add:[],same:0,twice:[],differ:[],maybe:[],bad:[],fresh:new Set()};
+  for(const r of R.slice(hi+1)){
+    const no=(r[C.no]||'').replace(/\.0$/,''),co=r[C.co]||'',date=isoDate(r[C.d]||''),amount=parse(r[C.a]||'');
+    if(/^total$/i.test(r[0]))continue;
+    if(!no||no.length>40||!co||co.length>80||!date||typeof amount!=='number'){P.bad.push(r.join(', '));continue}
+    const k=key(no,co),x={no,company:names.get(low(co))||co,date,amount},t=`${no}, ${x.company}, ${short(date)} ${date.slice(0,4)}, ${usd(cents(amount))}`,o=have.get(k);
+    if(file.has(k)){P.twice.push(t);continue}file.add(k);
+    if(o){if(o.date===date&&cents(o.amount)===cents(amount))P.same++;else P.differ.push(`${t}. The app has ${short(o.date)} ${o.date.slice(0,4)}, ${usd(cents(o.amount))}`);continue}
+    const l=near.get(date+'|'+cents(amount));if(l){P.maybe.push({x,k,t:`${t}. The app has invoice ${l.no} from ${l.company}`});continue}
+    if(!names.has(low(co))){names.set(low(co),co);P.fresh.add(co)}
+    P.add.push({x,k});
+  }
+  return P;
+}
+function drawImport(){
+  const e=$('#imp');if(!e)return;e.hidden=!imp;if(!imp)return;
+  if(imp.msg){e.innerHTML=`<h2>Import invoices</h2><p role="status">${esc(imp.msg)}</p><div class="foot"><button data-imp="no">Close</button></div>`;return}
+  const P=imp,n=P.add.length,sum=l=>usd(l.reduce((t,a)=>t+cents(a.x.amount),0)),ys=[...new Set(P.add.map(a=>a.x.date.slice(0,4)))].sort(),many=(k,w)=>k+' '+w+(k===1?'':'s');
+  const list=(t,l)=>l.length?`<details><summary>${esc(t)}</summary><ul>${l.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:'';
+  e.innerHTML=`<h2>Import invoices</h2><p><b>${n?many(n,'new invoice')+', '+sum(P.add):'There is nothing new to add.'}</b></p>`
+    +ys.map(y=>{const l=P.add.filter(a=>a.x.date.slice(0,4)===y);return`<p>${y}: ${many(l.length,'invoice')}, ${sum(l)}</p>`}).join('')
+    +(P.same?`<p>${many(P.same,'invoice')} already in the app, so skipped.</p>`:'')
+    +(P.fresh.size?`<p>New companies: ${esc([...P.fresh].join(', '))}</p>`:'')
+    +list(many(P.differ.length,'invoice')+' already in the app with a different date or total. Skipped.',P.differ)
+    +list(many(P.maybe.length,'invoice')+' may already be in the app under another number or company. Skipped.',P.maybe.map(a=>a.t))
+    +list(many(P.twice.length,'invoice')+' in the file more than once. Only the first is used.',P.twice)
+    +list(many(P.bad.length,'row')+' couldn’t be read. Skipped.',P.bad)
+    +`<div class="foot">${n?`<button class="main" data-imp="yes">Add ${many(n,'invoice')}</button>`:''}<button data-imp="no">${n?'Cancel':'Close'}</button></div>`;
+}
+async function loadImport(f){
+  if(!f)return;if(!ready||gone||!every){imp={msg:'Your records are still loading. Try again in a few seconds.'};return drawImport()}
+  try{imp=f.size>5e6?null:planImport(await f.text())}catch{imp=null}
+  if(!imp)imp={msg:'That file can’t be used. It needs columns for invoice number, company, invoice date and total.'};
+  drawImport();$('#imp').scrollIntoView({block:'center'});$('#imp').focus({preventScroll:true});
+}
+async function bulkSave(list,back){
+  say('Saving…');try{await db.bulk(list)}catch{say('Not saved');return false}
+  if(back){undo.push(back);if(undo.length>50)undo.shift()}say('Saved');return true;
+}
+async function runImport(){
+  /* check again at the moment of adding: another device may have added some meanwhile */
+  const taken=new Set(everyBill().map(x=>sameNo(x.no)+'|'+low(x.company))),l=imp.add.filter(a=>!taken.has(a.k)),at=Date.now(),L=[],B=[];
+  l.forEach((a,i)=>{const p='invoices/'+hashId(a.k);L.push([p,{...a.x,gone:false,at:at+i}]);B.push([p,{gone:true}])});
+  for(const y of new Set(l.map(a=>a.x.date.slice(0,4))))if(S.years.get(y)?.active!==true)L.push(['years/'+y,{active:true}]);
+  for(const c of new Set(l.map(a=>a.x.company))){const i='c'+hashId(low(c)),o=[...S.companies].find(([,x])=>low(x.name)===low(c));if(!o)L.push(['companies/'+i,{name:c,active:true}])}
+  const ok=await bulkSave(L,B);imp={msg:ok?`${l.length} invoice${l.length===1?'':'s'} added. Undo at the top takes them out again.`:'The invoices couldn’t be saved. Nothing was added.'};paint();drawImport();
+}
 let so={by:'date',down:false};try{const x=JSON.parse(localStorage.getItem('billSort')||'null');if(x&&/^(date|company)$/.test(x.by))so={by:x.by,down:x.down===true}}catch{}
 const byDate=(a,b)=>a.date.localeCompare(b.date)||(a.at||0)-(b.at||0);
 const sorted=l=>[...l].sort((a,b)=>so.by==='date'?(so.down?-1:1)*byDate(a,b):(so.down?-1:1)*String(a.company??'').trim().localeCompare(String(b.company??'').trim(),'en',{sensitivity:'base',numeric:true})||byDate(a,b));
@@ -582,7 +659,7 @@ function drawSort(n){
   for(const[k,up,down,l]of[['date','oldest first','newest first','Date'],['company','A to Z','Z to A','Company']]){const b=$('#so-'+k),on=so.by===k;b.setAttribute('aria-pressed',on);b.textContent=l+(on?so.down?' ↓':' ↑':'');b.setAttribute('aria-label',l+(on?', '+(so.down?down:up):''));b.title=on?(so.down?down:up):''}
 }
 function drawBills(l,all){
-  l=sorted(l);drawSort(l.length);
+  l=sorted(l);drawSort(l.length);$('#impGo').hidden=!db?.bulk;
   const act=document.activeElement;for(const[f]of BF){if(f==='company')continue;const e=$('#b-'+f);if(e!==act&&e.value!==bill[f])e.value=bill[f]}
   $('#b-date').closest('label').classList.toggle('nd',!$('#b-date').value);
   $('#bHead').textContent=bill.id?'Edit invoice':'Add an invoice';$('#bSave').textContent=bill.id?'Save changes':'Add invoice';$('#bCancel').hidden=!bill.id;$('#bSave').disabled=!ready||gone;
@@ -747,6 +824,7 @@ app.addEventListener('focusout',e=>{if(e.target.dataset.b==='amount'){const n=pa
 let fresh=null;const pickAll=t=>{t.select();try{t.setSelectionRange(0,t.value.length)}catch{}};
 app.addEventListener('focusin',e=>{fresh=null;if(e.target.classList.contains('m')){fresh=e.target;pickAll(fresh)}});
 app.addEventListener('mouseup',e=>{if(e.target===fresh){e.preventDefault();pickAll(fresh)}fresh=null});
+app.addEventListener('change',e=>{if(e.target.id==='impFile'){const f=e.target.files[0];e.target.value='';loadImport(f)}});
 app.addEventListener('keydown',()=>{fresh=null});
 app.addEventListener('input',e=>{const t=e.target;if(t.classList.contains('m')&&beside(t)&&/^[\d.]/.test(t.value)){const n=t.selectionStart+1;t.value='$'+t.value;t.setSelectionRange(n,n)}});
 app.addEventListener('input',e=>{if(e.target.dataset.e){dirty={...dirty,[e.target.dataset.e]:e.target.value};paint();keep()}});
@@ -776,6 +854,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
   if(D.del&&ready){const x=S.invoices.get(D.del);if(bill.id===D.del)bill=blank();save('invoices/'+D.del,{gone:true},{});if(x)say('Invoice '+x.no+' deleted')}
   if(b.id==='coDel'&&ready){const n=bill.company;bill.company='';setCompany(n,false);paint();keep();say(n+' removed from the list')}
   if(b.id==='bCancel'){billMsg('');bill=blank();$$('[data-b]').forEach(e=>e.removeAttribute('aria-invalid'));if(!failed)note('');paint();keep()}
+  if(b.id==='impGo')$('#impFile').click();if(D.imp==='no'){imp=null;drawImport()}if(D.imp==='yes'){b.disabled=true;runImport()}
   if(b.id==='csv')csv();if(b.id==='csvY')csv(true)});
 async function csv(year){
   const q=x=>{x=String(x??'');if(/^[=+@\t]|^-(?!\d)/.test(x))x="'"+x;return /[",\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x},d2=c=>(c/100).toFixed(2);let R,name;const Y=ym.slice(0,4);

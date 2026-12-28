@@ -210,7 +210,7 @@ select{font:inherit;color:var(--ink);width:100%;height:44px;padding:0 10px;borde
 .ch td{border-bottom:1px solid var(--line);padding-block:9px}.ch td [data-o]{display:block}.ch td{vertical-align:middle}.ch td:nth-child(2){width:24%}.ch input{font-weight:600;max-width:200px}.ch tfoot td{padding-right:6px}
 .all{table-layout:fixed;border-collapse:separate;border-spacing:3px}.all td{vertical-align:top;border:0;padding:6px 8px;border-radius:12px}.all th:not(:first-child){font-size:18px;font-weight:600}
 .all td.u{background:light-dark(#d5f2e3,#123d28)}.all td.d{background:light-dark(#fbdcd8,#4a1f1b)}.all td:first-child{padding:16px 0 0;font-weight:600}
-.all input{border-color:transparent;background:transparent;font-weight:600}.all input:hover:enabled{border-color:var(--soft)}.all small{white-space:nowrap;display:block;font-size:13px;padding-right:11px;min-height:20px}.all tfoot td{padding-right:19px}.all tfoot small{padding:0}
+.all input{border-color:transparent;background:transparent;font-weight:600}.all input.m.m{background-image:none;padding-left:6px}.all input:hover:enabled{border-color:var(--soft)}.all small{white-space:nowrap;display:block;font-size:13px;padding-right:11px;min-height:20px}.all tfoot td{padding-right:19px}.all tfoot small{padding:0}
 .scroll{overflow-x:auto}.yr{min-width:940px}.yr td{padding-block:4px;border-bottom:1px solid var(--line)}
 .yr td:first-child,.yr th:first-child{position:sticky;left:0;background:var(--bg)}
 .yr td button{padding:0;border:0;background:none;text-decoration:underline;text-underline-offset:3px}
@@ -220,7 +220,7 @@ select{font:inherit;color:var(--ink);width:100%;height:44px;padding:0 10px;borde
  .ch thead{display:none}.ch tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 0;border-bottom:1px solid var(--line)}
  .ch td,.ch tfoot td{border:0;padding:2px 0!important;text-align:left}.ch td .l{display:block;font-size:13px;color:var(--soft)}.ch td:nth-child(2){width:auto}.ch tr{gap:6px 10px}.ch td:first-child{align-self:center}
  .all th:first-child,.all td:first-child{position:sticky;left:0;background:var(--bg);z-index:1;border-radius:0;box-shadow:-4px 0 var(--bg),6px 0 var(--bg)}
- .all td{padding:6px 4px}.all input{padding:0 6px}.all input.m.m{padding-left:15px;background-position:3px 50%}.all small{padding-right:7px}.all tfoot td{padding-right:10px}
+ .all td{padding:6px 4px}.all input{padding:0 6px}.all small{padding-right:7px}.all tfoot td{padding-right:10px}
  .strip,.sumup dl{grid-template-columns:repeat(2,minmax(0,1fr))}
  .day thead{display:none}
  .day tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
@@ -460,7 +460,7 @@ function comparePage(){
   <h2>Net revenue by month</h2><p class="key">${lines.slice().reverse().map(y=>`<span><i class="ln" style="background:${swatch(y)};height:${y===yr?5:3}px"></i>${y===yr?`<b>${y}</b>`:y}</span>`).join('')}</p>
   <div id="plot" data-l="${lines.join()}"><svg role="img" aria-label="Line chart of monthly net revenue by year. The same numbers are in the tables below."></svg><div id="tip" hidden></div></div>
   <h2>All years</h2><p class="soft">Green months beat the year before, red months fell short.</p>
-  <div class="scroll"><table class="all" style="min-width:${70+ys.length*(innerWidth<=680?132:150)}px"><thead><tr><th style="width:${innerWidth<=680?44:110}px">Month</th>${ys.map(y=>`<th>${y}</th>`).join('')}</tr></thead><tbody>${MM.map(m=>`<tr><td>${mname(m,innerWidth<=680?'short':'long')}</td>${ys.map(y=>`<td data-c="${y}.${m}">${mi('mt-'+y+'-'+m,'monthly/'+y,m,mname(m,'long')+' '+y+' net revenue')}<small>${o('a.'+y+'.'+m)}</small></td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><td>Total</td>${ys.map(y=>`<td>${o('c.tot.'+y)}<small>${o('c.sy.'+y)}</small><small class="soft">${o('c.sr.'+y)}</small></td>`).join('')}</tr></tfoot></table></div>
+  <div class="scroll"><table class="all" style="min-width:${70+ys.length*(innerWidth<=680?132:150)}px"><thead><tr><th style="width:${innerWidth<=680?44:110}px">Month</th>${ys.map(y=>`<th>${y}</th>`).join('')}</tr></thead><tbody>${MM.map(m=>`<tr><td>${mname(m,innerWidth<=680?'short':'long')}</td>${ys.map(y=>`<td data-c="${y}.${m}">${mi('mt-'+y+'-'+m,'monthly/'+y,m,mname(m,'long')+' '+y+' net revenue').replace('"0.00"','"$0.00"')}<small>${o('a.'+y+'.'+m)}</small></td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><td>Total</td>${ys.map(y=>`<td>${o('c.tot.'+y)}<small>${o('c.sy.'+y)}</small><small class="soft">${o('c.sr.'+y)}</small></td>`).join('')}</tr></tfoot></table></div>
   <div class="foot"><button id="csv" ${dl?'':'hidden'}>Download net revenue (CSV)</button></div></section>`;
 }
 /* ---------- invoices: one record each; delete only marks it, so Undo can bring it back ---------- */
@@ -624,7 +624,9 @@ function stored(el){
 }
 const isTime=el=>el.tagName==='SELECT';
 /* a saved time that isn't on the half hour gets its own entry, so it is never changed or hidden */
-const show=(el,v)=>{if(isTime(el)){v=v||'';for(const x of $$('[data-odd]',el))if(x.value!==v)x.remove();if(v&&![...el.options].some(x=>x.value===v)){const n=new Option(clock(v),v);n.dataset.odd=1;el.add(n,1)}el.value=v}else el.value=plain(v);el.removeAttribute('aria-invalid')};
+/* in the All years table the $ is part of the text, so it sits right beside the amount */
+const beside=el=>!!el.closest('.all');
+const show=(el,v)=>{if(isTime(el)){v=v||'';for(const x of $$('[data-odd]',el))if(x.value!==v)x.remove();if(v&&![...el.options].some(x=>x.value===v)){const n=new Option(clock(v),v);n.dataset.odd=1;el.add(n,1)}el.value=v}else el.value=beside(el)&&typeof v==='number'?(v<0?'-':'')+'$'+plain(Math.abs(v)):plain(v);el.removeAttribute('aria-invalid')};
 function paint(){
   const act=document.activeElement,lock=!ready||gone;
   for(const el of $$('[data-p]')){el.disabled=lock;if(el!==act&&el.getAttribute('aria-invalid')!=='true')show(el,stored(el))}
@@ -663,6 +665,7 @@ let fresh=null;const pickAll=t=>{t.select();try{t.setSelectionRange(0,t.value.le
 app.addEventListener('focusin',e=>{fresh=null;if(e.target.classList.contains('m')){fresh=e.target;pickAll(fresh)}});
 app.addEventListener('mouseup',e=>{if(e.target===fresh){e.preventDefault();pickAll(fresh)}fresh=null});
 app.addEventListener('keydown',()=>{fresh=null});
+app.addEventListener('input',e=>{const t=e.target;if(t.classList.contains('m')&&beside(t)&&/^[\d.]/.test(t.value)){const n=t.selectionStart+1;t.value='$'+t.value;t.setSelectionRange(n,n)}});
 app.addEventListener('input',e=>{if(e.target.dataset.e){dirty=Object.fromEntries(F.map(([f])=>[f,$('#e-'+f).value]));paint();keep()}});
 app.addEventListener('keydown',e=>{const t=e.target;if(!t.dataset?.p||isTime(t)||!['Enter','ArrowDown','ArrowUp'].includes(e.key))return;
   e.preventDefault();const up=e.key==='ArrowUp',col=$$(/^monthly/.test(t.dataset.p)?'[data-p="'+t.dataset.p+'"]':'[data-p][data-f="'+t.dataset.f+'"]').filter(x=>!isTime(x)&&x.offsetParent&&(!t.closest('.all,.ch')||x.closest('table')===t.closest('table'))),n=col[col.indexOf(t)+(up?-1:1)];n?n.focus():t.blur()});

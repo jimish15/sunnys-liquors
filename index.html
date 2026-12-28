@@ -106,14 +106,16 @@ window.claude={use:async n=>n==='db'?db:n==='downloads'?{save:({filename,data})=
 /* ---------- back up and restore ---------- */
 const day=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const get=k=>{try{return localStorage.getItem(k)}catch{return null}};
+/* nothing but the sign-in box shows until someone signs in. A device that is already signed in opens straight away */
+const lock=()=>{if(CLOUD)document.documentElement.classList.toggle('locked',view.mode==='out'||(view.mode==='load'&&!sync()))};lock();
 let box,net;
 function cloudPanel(){
-  if(!net)return;const m=view.mode,w=Object.keys(pending()).length,s=sync(),q=x=>net.querySelector(x),main=document.getElementById('app');
-  const top=m==='out'||m==='ask';top?main.before(net):box.before(net);
-  q('h2').textContent={out:s?'Sign in again':'Sign in to your online records',ask:'Which records do you want to use?'}[m]||'Online records';
+  lock();if(!net)return;const m=view.mode,w=Object.keys(pending()).length,s=sync(),q=x=>net.querySelector(x),main=document.getElementById('app');
+  const top=m==='out'||m==='ask'||(m==='load'&&!s);top?main.before(net):box.before(net);
+  q('h2').textContent={out:s?'Sign in again':'Sign in',ask:'Which records do you want to use?'}[m]||'Online records';
   const wt=w?w+(w===1?' change is':' changes are')+' waiting to upload.':'';
   q('.say').textContent=view.problem||{load:navigator.onLine?'Connecting…':'No connection. Changes are kept on this device and will upload when you’re back online.',
-    out:s?'You were signed out. Your records are still on this device'+(w?', and '+wt:'.'):'Sign in to keep your records online and see them on every device.',
+    out:s?'You were signed out. Your records are safe'+(w?', and '+wt:'.'):'Sign in to see your records.'+(people(docs).length?' The ones already on this device are safe and will go online when you sign in.':''),
     join:'Getting your online records…',ask:'There are '+view.n+' records online, and this device has different ones.',
     on:(w?wt:'Everything is saved online.')}[m];
   q('.who').textContent=m==='on'||m==='join'||m==='ask'?'Signed in as '+view.email:'';
@@ -169,7 +171,7 @@ addEventListener('DOMContentLoaded',()=>{
 .dock a[aria-current]{background:var(--green);color:var(--on)}
 .dock svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 body{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));padding-top:env(safe-area-inset-top,0px)}
-.backup{background:var(--mist);border-radius:12px;padding-block:18px;margin-block:20px;max-width:min(1240px,calc(100% - 32px))}.backup h2{font-size:22px}.backup p{margin:6px 0 0}.backup .foot{margin-top:14px}.backup .foot[hidden]{display:none}.backup form label{display:block;font-size:14px;flex:1 1 200px}.backup .who:empty{display:none}.backup form{align-items:flex-end}.backup form .main{height:44px}.backup form .quiet{padding-left:0}.backup .ask p{flex:1 1 100%}.backup .main{background:var(--green);color:var(--on);border-color:var(--green)}html{scroll-padding-bottom:110px}
+.backup{background:var(--mist);border-radius:12px;padding-block:18px;margin-block:20px;max-width:min(1240px,calc(100% - 32px))}.backup h2{font-size:22px}.backup p{margin:6px 0 0}.backup .foot{margin-top:14px}.backup .foot[hidden]{display:none}.backup form label{display:block;font-size:14px;flex:1 1 200px}.backup .who:empty{display:none}.locked body>*:not(.top):not(#net):not(script){display:none!important}.locked #status{display:none}.locked #net{max-width:min(460px,calc(100% - 32px));margin-top:32px}.backup form{align-items:flex-end}.backup form .main{height:44px}.backup form .quiet{padding-left:0}.backup .ask p{flex:1 1 100%}.backup .main{background:var(--green);color:var(--on);border-color:var(--green)}html{scroll-padding-bottom:110px}
 #status{margin-left:auto;color:var(--soft);font-size:14px;display:flex;align-items:center;gap:4px}
 #note{background:var(--mist);padding-block:12px}
 .years{display:flex;gap:10px;align-items:center;padding-block:4px 14px;overflow-x:auto;scrollbar-width:none}.years::-webkit-scrollbar{display:none}

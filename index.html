@@ -532,7 +532,7 @@ const cols=()=>listed().filter(y=>y<=today().slice(0,4)||y===yr||MM.some(m=>cell
 const prior=()=>[String(yr-1)];
 const filled=()=>cols().filter(y=>MM.some(m=>cell(y,m).has));
 function comparePage(){
-  const py=String(yr-1),ys=cols(),lines=filled().filter(y=>y<=yr&&y>=yr-2);
+  const py=String(yr-1),ys=cols().slice().reverse(),lines=filled().filter(y=>y<=yr&&y>=yr-2);
   return `<section class="band"><div class="wrap"><div class="per"><h1>${yr} Net Revenue</h1></div><div class="hero"><div><div>Total for ${yr}</div><div class="big">${o('c.tot.'+yr)}</div><p class="yoy"><b>${o('c.pct')}</b> ${o('c.lab')}</p><p>${o('c.text')}</p></div>
   <dl><div><dt>Total invoices</dt><dd>${o('c.inv')}</dd></div><div><dt>Total employee pay</dt><dd>${o('c.pay')}</dd></div><div class="full net"><dt>Net profit</dt><dd>${o('c.net')}</dd><p>Net revenue − invoices − employee pay</p><p>${o('c.cov')}</p></div></dl></div></div></section>
   <section class="wrap body cmp"><h2>Enter ${yr} net revenue</h2><p class="soft">Type a month’s net revenue and it’s saved and compared right away.</p>
@@ -850,7 +850,7 @@ function build(soft){
   $('#app').innerHTML={sales:salesPage,hours:hoursPage,compare:comparePage,invoices:invoicesPage}[view]();
   $$('.dock a').forEach(l=>l.hash==='#'+view?l.setAttribute('aria-current','page'):l.removeAttribute('aria-current'));
   const row=$('#mrow'),cur=$('#mrow [aria-current]'),wr=$('#wrow'),wc=$('#wrow [aria-current]');if(wc)wr.scrollLeft+=wc.getBoundingClientRect().left-wr.getBoundingClientRect().left-(wr.clientWidth-wc.offsetWidth)/2;if(row&&!cur&&was!=null)row.scrollLeft=was;if(row&&cur){if(was!=null)row.scrollLeft=was;const c=cur.getBoundingClientRect(),w=row.getBoundingClientRect();if(was==null||c.left<w.left||c.right>w.right)row.scrollLeft+=c.left-w.left-(w.width-c.width)/2}
-  const all=$('.all');if(all&&!(soft&&id))all.parentElement.scrollLeft=1e4;
+  const all=$('.all');if(all&&!(soft&&id))all.parentElement.scrollLeft=0;
   if($('#impGo'))$('#impGo').hidden=!db?.bulk;drawImport();
   if($('#nName'))['nName','nRate'].forEach((i,n)=>$('#'+i).value=typed[n]||'');
   paint();

@@ -200,7 +200,7 @@ body{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));padding-top:env
 .per h1{font-size:clamp(28px,4vw,40px);margin-right:auto}
 .hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;align-items:stretch}
 .big{font-size:clamp(40px,7vw,76px);letter-spacing:-.02em}
-.hero .fy{margin-top:16px}.fy b{font-size:20px;font-weight:600;margin-left:6px}
+.hero .fy{margin-top:16px}.hero .fy+.fy{margin-top:4px}.fy b{font-size:20px;font-weight:600;margin-left:6px}
 .hero p{margin:4px 0 0}
 dl{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}
 dl div{border-top:1px solid currentColor;padding:8px 0 12px}
@@ -458,7 +458,7 @@ const monthRow=(y,on)=>`<nav class="wrap months" aria-label="Months of ${y}"><di
 function salesPage(){
   const g=segs(ym),nowM=ym===today().slice(0,7),narrow=innerWidth<=680;
   return `<section class="band"><div class="wrap"><div class="per"><h1>${fd(ym+'-01',{month:'long',year:'numeric'})}</h1></div>
-  <div class="hero"><div><div>Grand total</div><div class="big">${o('m.total')}</div><p>Cash reported + credit/debit. ${o('m.n')}</p><p class="fy">${ym.slice(0,4)} Grand Total - <b>${o('mt.all')}</b></p></div>
+  <div class="hero"><div><div>Grand total</div><div class="big">${o('m.total')}</div><p>Cash reported + credit/debit. ${o('m.n')}</p><p class="fy">${ym.slice(0,4)} Grand Total - <b>${o('mt.all')}</b></p><p class="fy">${ym.slice(0,4)} Grand Total Take Home - <b>${o('mt.home')}</b></p></div>
   <dl>${F.map(([f,l])=>`<div><dt>${l}</dt><dd>${o('m.'+f)}</dd></div>`).join('')}<div class="full"><dt>Total employee pay</dt><dd>${o('m.pay')}</dd></div></dl></div></div></section>
   ${monthRow(ym.slice(0,4),ym)}
   <div class="wrap"><form class="entry" id="entry"><h2>Enter a day</h2><input type="date" id="eDate" aria-label="Date" required>
@@ -829,7 +829,7 @@ function build(soft){
 }
 const hr=m=>(m/60).toFixed(2);
 const yearNumbers=(v,y)=>{const t={};for(const n of MM){const m=y+'-'+n,x=month(m);x.net=x.total-x.pay;for(const k in x){t[k]=(t[k]||0)+x[k];v['ym.'+k+'.'+m]=x.n||x.pay?usd(x[k]):'–'}}for(const k in t)v['y.'+k]=usd(t[k])};
-const rowTotals=(v,y)=>{let t=0,n=0;for(const m of MM){const k=y+'-'+m,x=add(k+'-01',k+'-31');v['mt.'+k]=x.n?usd(x.total):'–';t+=x.total;n+=x.n}v['mt.all']=n?usd(t):'–'};
+const rowTotals=(v,y)=>{let t=0,n=0,h=0;for(const m of MM){const k=y+'-'+m,x=add(k+'-01',k+'-31');v['mt.'+k]=x.n?usd(x.total):'–';t+=x.total;h+=x.home;n+=x.n}v['mt.all']=n?usd(t):'–';v['mt.home']=n?usd(h):'–'};
 function numbers(){
   const v={};
   if(view==='sales'){

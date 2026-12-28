@@ -17,6 +17,6 @@ A bookkeeping app for daily sales, employee hours, net revenue and invoices.
 Records are kept on the device and, after signing in, in a private Firebase database, so every signed-in
 device shows the same records. They are never stored on GitHub. Changes made without internet upload later.
 The Firebase settings in `index.html` only name the project; they are not a password. Only a signed-in
-account can read or change its own records. **Back up** still saves an extra copy as a file.
+account can read or change its own records. **Back up** and **Restore** show only until the records are online.
 
 Never upload a backup file to this repository. It is public.

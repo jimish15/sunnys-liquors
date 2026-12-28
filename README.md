@@ -14,8 +14,9 @@ A bookkeeping app for daily sales, employee hours, net revenue and invoices.
 
 ## Where records are kept
 
-This web version saves records only in the browser on the device you use. They are never sent to GitHub
-or anyone else, and they don't sync between devices. Use **Back up** at the bottom of the app often,
-and **Restore from a backup** to move records to another device.
+Records are kept on the device and, after signing in, in a private Firebase database, so every signed-in
+device shows the same records. They are never stored on GitHub. Changes made without internet upload later.
+The Firebase settings in `index.html` only name the project; they are not a password. Only a signed-in
+account can read or change its own records. **Back up** still saves an extra copy as a file.
 
 Never upload a backup file to this repository. It is public.

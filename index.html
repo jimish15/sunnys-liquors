@@ -42,12 +42,23 @@ input[aria-invalid=true]{border-color:var(--bad);outline:1px solid var(--bad)}
 </head>
 <body>
 <script>
-/* Web version: keeps every record in this browser on this device. Nothing is sent anywhere. */
+window.sunnysCloudConfig={"apiKey": "AIzaSyBUabwexqaIJ2e2VtrJ9dVT2oMF4FWn7Hc", "authDomain": "sunnys-liquors.firebaseapp.com", "projectId": "sunnys-liquors", "storageBucket": "sunnys-liquors.firebasestorage.app", "messagingSenderId": "561137743159", "appId": "1:561137743159:web:46a9cc4fce57fe701896b2", "script": "cloud.js?v=3cfa49d4b1"};
+/* Web version: keeps every record in this browser on this device. When online records are set up and someone has
+   signed in, every change is also put on a waiting list that cloud.js uploads. */
 {
 const KEY='sunnys-liquors-records',LAST='sunnys-liquors-last-backup';
 const NAMES=['sales','pay','weeks','employees','companies','years','monthly','invoices'];
 const copy=x=>JSON.parse(JSON.stringify(x));
 const read=()=>{const t=localStorage.getItem(KEY);try{const d=JSON.parse(t||'{}');return d&&typeof d==='object'?d:{}}catch{/* never lose unreadable records: set them aside */try{localStorage.setItem(KEY+'-damaged-'+Date.now(),t);localStorage.removeItem(KEY)}catch{}return{}}};
+const PKEY=KEY+'-waiting',SKEY=KEY+'-online',CLOUD=window.sunnysCloudConfig||null;
+const box2=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch{return null}},put=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+const sync=()=>CLOUD?box2(SKEY):null,pending=()=>box2(PKEY)||{};
+const isMap=x=>x&&typeof x==='object'&&!Array.isArray(x);
+const same=(a,b)=>{if(!isMap(a)||!isMap(b))return JSON.stringify(a)===JSON.stringify(b);const k=new Set([...Object.keys(a),...Object.keys(b)]);return[...k].every(i=>same(a[i],b[i]))};
+/* leave out empty groups (they would wipe the online group) and, for a new record, blanks (another device may have filled them) */
+const trim=(o,blanks)=>{const n={};for(const k in o){const v=isMap(o[k])?trim(o[k],blanks):o[k];if(isMap(v)?Object.keys(v).length:!(blanks&&v===null))n[k]=v}return n};
+/* the waiting list is written before the record itself, so a change can't be saved here and missed online */
+const wait=(p,patch)=>{if(!sync()||!Object.keys(patch).length)return;const P=pending(),o=P[p];P[p]=!o?{p:patch}:'r'in o?{r:merge(o.r||{},patch)}:{p:merge(o.p,patch)};try{put(PKEY,P)}catch{throw{code:'quota_exceeded',message:'This browser could not save.'}}setTimeout(()=>{window.sunnysCloud?.push();cloudPanel()})};
 let docs={};try{docs=read()}catch{}const subs=new Set();
 const fire=()=>{for(const f of [...subs])f()};
 const write=d=>{try{localStorage.setItem(KEY,JSON.stringify(d))}catch{throw{code:'quota_exceeded',message:'This browser could not save.'}}docs=d};
@@ -59,9 +70,29 @@ const query=(name,where)=>({
   onSnapshot(next){const run=()=>{const list=Object.keys(docs).filter(p=>p.split('/')[0]===name&&where.every(([f,op,x])=>test(docs[p][f],op,x))).sort().map(p=>snap(p.split('/')[1],copy(docs[p])));next({docs:list,size:list.length,metadata:{fromCache:false}})};
     subs.add(run);setTimeout(()=>subs.has(run)&&run());return()=>subs.delete(run)}});
 const db={collection:n=>query(n,[]),doc:p=>({
-  async set(d){write({...read(),[p]:copy(d)});fire()},
-  async update(d){const all=read();if(!all[p])throw{code:'invalid_argument',message:'No such record'};write({...all,[p]:merge(all[p],copy(d))});fire()}})};
-addEventListener('storage',e=>{if(e.key===KEY){docs=read();fire();panel()}});
+  async set(d){wait(p,trim(copy(d),true));const all=read();write({...all,[p]:sync()&&all[p]?merge(all[p],trim(copy(d),true)):copy(d)});fire()},
+  async update(d){const all=read();if(!all[p])throw{code:'invalid_argument',message:'No such record'};wait(p,trim(copy(d)));write({...all,[p]:merge(all[p],copy(d))});fire()}})};
+addEventListener('storage',e=>{if(e.key===KEY){docs=read();fire();panel()}if(e.key===PKEY||e.key===SKEY)cloudPanel()});
+
+/* ---------- what cloud.js uses ---------- */
+const view={mode:'load',problem:'',email:'',n:0};
+const people=d=>Object.keys(d).filter(p=>!p.startsWith('years/'));
+const replace=d=>{if(!same(d,docs)){write(d);fire()}};
+window.sunnysStore={sync,pending,view:()=>view,state(v){Object.assign(view,v);cloudPanel()},ready(){cloudPanel()},
+  sent(list){const P=pending();for(const[k,o]of list)if(same(P[k],o))delete P[k];put(PKEY,P);cloudPanel()},
+  arrived(ch,last){
+    const P=pending(),all=read(),n={...all};
+    for(const[p,d]of ch){const o=P[p];if(o&&'r'in o)continue;if(!d&&!o){delete n[p];continue}n[p]=o?merge(d||{},o.p):d}
+    replace(n);const s=sync();if(s&&last>(s.last||0))put(SKEY,{...s,last});cloudPanel()},
+  /* first sign-in on this device. Returns 'ask' when both sides hold different records */
+  join(uid,d,last,choice){
+    const mine=read(),me=people(mine),there=people(d),P={};
+    if(me.length&&there.length&&!choice&&!me.every(p=>same(trim(mine[p],true),trim(d[p]||{},true))))return'ask';
+    const n={...d};
+    if(choice!=='online')for(const p in mine)if(!d[p]){P[p]={p:trim(mine[p],true)};n[p]=mine[p]}
+    if(me.length&&there.length)put(KEY+'-before-sign-in',mine);
+    put(PKEY,P);write(n);put(SKEY,{uid,last});fire();return'ok'},
+  forget(){for(const k of[KEY,PKEY,SKEY,KEY+'-before-sign-in',LAST])localStorage.removeItem(k)}};
 navigator.storage?.persist?.().catch(()=>{});
 
 async function saveFile(filename,data,type){
@@ -75,12 +106,26 @@ window.claude={use:async n=>n==='db'?db:n==='downloads'?{save:({filename,data})=
 /* ---------- back up and restore ---------- */
 const day=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const get=k=>{try{return localStorage.getItem(k)}catch{return null}};
-let box;
+let box,net;
+function cloudPanel(){
+  if(!net)return;const m=view.mode,w=Object.keys(pending()).length,s=sync(),q=x=>net.querySelector(x),main=document.getElementById('app');
+  const top=m==='out'||m==='ask';top?main.before(net):box.before(net);
+  q('h2').textContent={out:s?'Sign in again':'Sign in to your online records',ask:'Which records do you want to use?'}[m]||'Online records';
+  const wt=w?w+(w===1?' change is':' changes are')+' waiting to upload.':'';
+  q('.say').textContent=view.problem||{load:navigator.onLine?'Connecting…':'No connection. Changes are kept on this device and will upload when you’re back online.',
+    out:s?'You were signed out. Your records are still on this device'+(w?', and '+wt:'.'):'Sign in to keep your records online and see them on every device.',
+    join:'Getting your online records…',ask:'There are '+view.n+' records online, and this device has different ones.',
+    on:(w?wt:'Everything is saved online.')}[m];
+  q('.who').textContent=m==='on'||m==='join'||m==='ask'?'Signed in as '+view.email:'';
+  q('form').hidden=m!=='out';q('.ask').hidden=m!=='ask';q('#netOut').hidden=!['on','ask','join'].includes(m);
+  panel();
+}
 function panel(msg){
   if(!box)return;const n=Object.keys(docs).filter(p=>!p.startsWith('years/')).length,last=get(LAST),old=!last||Date.now()-new Date(last+'T12:00')>7*864e5;
   const main=document.getElementById('app');n?main.after(box):main.before(box);
+  const on=!!sync();
   box.querySelector('h2').textContent=n?'Back up your records':'No records on this device yet';
-  box.querySelector('p').textContent=msg||(n?'Records are saved only in this browser on this device. '+(last?'Last backup: '+new Date(last+'T12:00').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})+'.':'You haven’t backed up yet.')+(old?' Back up now so you don’t lose them.':''):'If you have a backup file, restore it here. Or just start entering sales.');
+  box.querySelector('p').textContent=msg||(n?(on?'A backup file is an extra copy, in case something is changed by mistake. ':'Records are saved only in this browser on this device. ')+(last?'Last backup: '+new Date(last+'T12:00').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})+'.':'You haven’t backed up yet.')+(old&&!on?' Back up now so you don’t lose them.':''):'If you have a backup file, restore it here. Or just start entering sales.');
   box.querySelector('#bkSave').hidden=!n;
 }
 function restore(file){
@@ -88,8 +133,8 @@ function restore(file){
   r.onload=()=>{let d;try{d=JSON.parse(r.result)}catch{}
     const list=d&&d.app==='sunnys-liquors'&&d.records&&typeof d.records==='object'?Object.entries(d.records):null;
     if(!list||!list.length||!list.every(([p,v])=>{const[a,b,c]=p.split('/');return NAMES.includes(a)&&/^[\w.~:@+-]+$/.test(b||'')&&c===undefined&&v&&typeof v==='object'&&!Array.isArray(v)}))return panel('That isn’t a Sunny’s Liquors backup file. Nothing was changed.');
-    if(Object.keys(docs).length&&!confirm('Replace everything on this device with the backup from '+(d.saved||'an earlier day')+'? Anything entered since then will be lost.'))return;
-    try{write(Object.fromEntries(list))}catch{return panel('This browser could not save the records. Nothing was changed.')}
+    if(Object.keys(docs).length&&!confirm('Replace everything '+(sync()?'on this device and online':'on this device')+' with the backup from '+(d.saved||'an earlier day')+'? Anything entered since then will be lost.'))return;
+    try{const n=Object.fromEntries(list);if(sync()){const P={};for(const p in docs)if(!n[p])P[p]={r:null};for(const p in n)P[p]={r:n[p]};put(PKEY,P)}write(n)}catch{return panel('This browser could not save the records. Nothing was changed.')}
     location.reload()};
   r.readAsText(file);
 }
@@ -97,6 +142,19 @@ addEventListener('DOMContentLoaded',()=>{
   box=document.createElement('section');box.className='wrap backup';
   box.innerHTML='<div><h2></h2><p role="status"></p></div><div class="foot"><button id="bkSave" class="main">Back up</button><button id="bkLoad">Restore from a backup</button><input id="bkFile" type="file" accept=".json,application/json,text/plain" hidden></div>';
   panel();
+  if(CLOUD){
+    net=document.createElement('section');net.className='wrap backup';net.id='net';
+    net.innerHTML='<div><h2></h2><p class="say" role="status"></p><p class="who soft"></p></div><form class="foot" novalidate><label>Email<input id="netMail" type="email" autocomplete="username" autocapitalize="none" spellcheck="false"></label><label>Password<input id="netPass" type="password" autocomplete="current-password"></label><button class="main">Sign in</button><button type="button" class="quiet" id="netForgot">Forgot password?</button></form><div class="foot ask"><button class="main" data-c="online">Use the online records</button><button data-c="add">Keep both</button><p class="soft">“Keep both” adds the ones that are only on this device. Where both have the same day, the online one is used.</p></div><div class="foot"><button id="netOut">Sign out</button></div>';
+    const mail=net.querySelector('#netMail'),pass=net.querySelector('#netPass'),go=net.querySelector('form .main'),C=()=>window.sunnysCloud;
+    net.querySelector('form').onsubmit=async e=>{e.preventDefault();if(!mail.value.trim()||!pass.value){view.problem='Enter your email and password.';return cloudPanel()}
+      go.disabled=true;view.problem='Signing in…';cloudPanel();const r=await C().signIn(mail.value.trim(),pass.value);go.disabled=false;if(!r)pass.value='';if(view.mode==='out'){view.problem=r;cloudPanel()}};
+    net.querySelector('#netForgot').onclick=async()=>{view.problem=mail.value.trim()?await C().reset(mail.value.trim()):'Type your email first, then press “Forgot password?”.';cloudPanel()};
+    net.querySelector('.ask').onclick=e=>{const c=e.target.dataset.c;if(c)C().choose(c)};
+    net.querySelector('#netOut').onclick=()=>{const w=Object.keys(pending()).length,s=sync();
+      if(confirm(!s?'Sign out?':w?w+(w===1?' change hasn’t':' changes haven’t')+' uploaded yet and will be lost. Sign out anyway?':'Sign out? Your records will be removed from this device and stay online.')){if(s)C().leave();else C().leave(true)}};
+    cloudPanel();
+    const load=()=>{const t=document.createElement('script');t.src=CLOUD.script;t.onerror=()=>{t.remove();cloudPanel();setTimeout(load,15000)};document.head.append(t)};load();
+  }
   box.querySelector('#bkSave').onclick=async()=>{try{await saveFile('sunnys-backup-'+day()+'.json',JSON.stringify({app:'sunnys-liquors',saved:day(),records:read()}),'application/json');try{localStorage.setItem(LAST,day())}catch{}panel()}catch(e){if(e?.code!=='declined')panel('The backup couldn’t be saved. Try again.')}};
   const f=box.querySelector('#bkFile');box.querySelector('#bkLoad').onclick=()=>f.click();f.onchange=()=>{if(f.files[0])restore(f.files[0]);f.value=''};
   subs.add(()=>panel());
@@ -111,7 +169,7 @@ addEventListener('DOMContentLoaded',()=>{
 .dock a[aria-current]{background:var(--green);color:var(--on)}
 .dock svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 body{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));padding-top:env(safe-area-inset-top,0px)}
-.backup{background:var(--mist);border-radius:12px;padding-block:18px;margin-block:20px;max-width:min(1240px,calc(100% - 32px))}.backup h2{font-size:22px}.backup p{margin:6px 0 0}.backup .foot{margin-top:14px}.backup .main{background:var(--green);color:var(--on);border-color:var(--green)}html{scroll-padding-bottom:110px}
+.backup{background:var(--mist);border-radius:12px;padding-block:18px;margin-block:20px;max-width:min(1240px,calc(100% - 32px))}.backup h2{font-size:22px}.backup p{margin:6px 0 0}.backup .foot{margin-top:14px}.backup .foot[hidden]{display:none}.backup form label{display:block;font-size:14px;flex:1 1 200px}.backup .who:empty{display:none}.backup form{align-items:flex-end}.backup form .main{height:44px}.backup form .quiet{padding-left:0}.backup .ask p{flex:1 1 100%}.backup .main{background:var(--green);color:var(--on);border-color:var(--green)}html{scroll-padding-bottom:110px}
 #status{margin-left:auto;color:var(--soft);font-size:14px;display:flex;align-items:center;gap:4px}
 #note{background:var(--mist);padding-block:12px}
 .years{display:flex;gap:10px;align-items:center;padding-block:4px 14px;overflow-x:auto;scrollbar-width:none}.years::-webkit-scrollbar{display:none}
@@ -631,7 +689,8 @@ function paint(){
   const act=document.activeElement,lock=!ready||gone;
   for(const el of $$('[data-p]')){el.disabled=lock;if(el!==act&&el.getAttribute('aria-invalid')!=='true')show(el,stored(el))}
   if($('#entry')){if(!dirty){if(act?.id!=='eDate')$('#eDate').value=entryDate;for(const[f]of F)$('#e-'+f).value=plain(S.sales.get(entryDate)?.[f])}
-    else{if(act?.id!=='eDate')$('#eDate').value=entryDate;for(const[f]of F)if($('#e-'+f)!==act)$('#e-'+f).value=dirty[f]??''}
+    /* only what was typed is held back; the other boxes keep following the saved day */
+    else{if(act?.id!=='eDate')$('#eDate').value=entryDate;for(const[f]of F)if($('#e-'+f)!==act)$('#e-'+f).value=f in dirty?dirty[f]:plain(S.sales.get(entryDate)?.[f])}
     $('#eSave').disabled=lock||entryDate.slice(0,4)!==subYear}
   for(const b of $$('.add button'))b.disabled=lock;
   years();paintExtra();paintEmps();
@@ -666,12 +725,13 @@ app.addEventListener('focusin',e=>{fresh=null;if(e.target.classList.contains('m'
 app.addEventListener('mouseup',e=>{if(e.target===fresh){e.preventDefault();pickAll(fresh)}fresh=null});
 app.addEventListener('keydown',()=>{fresh=null});
 app.addEventListener('input',e=>{const t=e.target;if(t.classList.contains('m')&&beside(t)&&/^[\d.]/.test(t.value)){const n=t.selectionStart+1;t.value='$'+t.value;t.setSelectionRange(n,n)}});
-app.addEventListener('input',e=>{if(e.target.dataset.e){dirty=Object.fromEntries(F.map(([f])=>[f,$('#e-'+f).value]));paint();keep()}});
+app.addEventListener('input',e=>{if(e.target.dataset.e){dirty={...dirty,[e.target.dataset.e]:e.target.value};paint();keep()}});
 app.addEventListener('keydown',e=>{const t=e.target;if(!t.dataset?.p||isTime(t)||!['Enter','ArrowDown','ArrowUp'].includes(e.key))return;
   e.preventDefault();const up=e.key==='ArrowUp',col=$$(/^monthly/.test(t.dataset.p)?'[data-p="'+t.dataset.p+'"]':'[data-p][data-f="'+t.dataset.f+'"]').filter(x=>!isTime(x)&&x.offsetParent&&(!t.closest('.all,.ch')||x.closest('table')===t.closest('table'))),n=col[col.indexOf(t)+(up?-1:1)];n?n.focus():t.blur()});
 app.addEventListener('submit',e=>{e.preventDefault();
   if(e.target.id==='entry'){const p={};for(const[f]of F){const el=$('#e-'+f);p[f]=parse(el.value);if(p[f]===undefined){el.setAttribute('aria-invalid','true');note('“'+el.value+'” isn’t an amount. Use numbers, like 1250.50.');el.focus();return}el.removeAttribute('aria-invalid')}
-    if(!failed)note('');dirty=null;save('sales/'+entryDate,p,{date:entryDate});keep()}
+    if(!failed)note('');for(const f in p)if(p[f]===(S.sales.get(entryDate)?.[f]??null))delete p[f];
+    dirty=null;if(Object.keys(p).length)save('sales/'+entryDate,p,{date:entryDate});else{paint();if(!failed&&!queue.size)say('Saved')}keep()}
   if(e.target.id==='billForm')saveBill();
   if(e.target.id==='addCo')addCompany();
   if(e.target.id==='rmEmp'&&ready){const i=$('#rmSel').value,n=S.employees.get(i)?.name;if(i){save('employees/'+i,{active:false},{});build(true);say(n+' removed')}}

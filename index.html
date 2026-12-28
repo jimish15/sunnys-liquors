@@ -541,7 +541,7 @@ function comparePage(){
   <div id="plot" data-l="${lines.join()}"><svg role="img" aria-label="Line chart of monthly net revenue by year. The same numbers are in the tables below."></svg><div id="tip" hidden></div></div>
   <h2>All years</h2><p class="soft">Green months beat the year before, red months fell short.</p>
   <div class="scroll"><table class="all" style="min-width:${70+ys.length*(innerWidth<=680?132:150)}px"><thead><tr><th style="width:${innerWidth<=680?44:110}px">Month</th>${ys.map(y=>`<th>${y}</th>`).join('')}</tr></thead><tbody>${MM.map(m=>`<tr><td>${mname(m,innerWidth<=680?'short':'long')}</td>${ys.map(y=>`<td data-c="${y}.${m}">${mi('mt-'+y+'-'+m,'monthly/'+y,m,mname(m,'long')+' '+y+' net revenue').replace('"0.00"','"$0.00"')}<small>${o('a.'+y+'.'+m)}</small></td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><td>Total</td>${ys.map(y=>`<td>${o('c.tot.'+y)}<small>${o('c.sy.'+y)}</small><small class="soft">${o('c.sr.'+y)}</small></td>`).join('')}</tr></tfoot></table></div>
-  <div class="foot"><button id="csv" ${dl?'':'hidden'}>Download net revenue (CSV)</button></div></section>`;
+  <div class="foot"><button id="csv" ${dl?'':'hidden'}>Download net revenue (CSV)</button><button id="impGo" ${db?.bulk?'':'hidden'}>Import net revenue (CSV)</button><input type="file" id="impFile" accept=".csv,text/csv,text/comma-separated-values" hidden></div><div class="imp" id="imp" tabindex="-1" hidden></div></section>`;
 }
 /* ---------- invoices: one record each; delete only marks it, so Undo can bring it back ---------- */
 const bills=()=>[...S.invoices].filter(([,x])=>!x.gone&&typeof x.date==='string'&&x.date.slice(0,4)===yr).map(([id,x])=>({...x,id})).sort((a,b)=>a.date.localeCompare(b.date)||(a.at||0)-(b.at||0));
@@ -643,6 +643,35 @@ function planHours(text){
   for(const e of E.values())e.left=e.fresh&&e.last&&e.last<plus(last,-14);
   P.typed=[...S.pay.values()].filter(x=>typeof x.amount==='number').length;return P;
 }
+/* ---------- import net revenue: a Month column and one column per year, like the download ---------- */
+function planNet(text){
+  const R=readCsv(text),isY=x=>/^20\d\d(\.0)?$/.test(x),hi=R.findIndex(r=>/^month$/i.test(r[0])&&r.some(isY));if(hi<0)return null;
+  const ys=R[hi].map((x,i)=>isY(x)?[x.slice(0,4),i]:null).filter(Boolean),P={kind:'net',add:[],same:0,differ:[],bad:[],swap:false},seen=new Set();
+  for(const r of R.slice(hi+1)){
+    if(/^total:?$/i.test(r[0]))continue;const m=MM.find(m=>low(r[0])===low(mname(m,'long'))||low(r[0])===low(mname(m,'short'))||new RegExp('^20\\d\\d-'+m+'$').test(r[0]));
+    if(!m||seen.has(m)){P.bad.push(r.join(', '));continue}seen.add(m);
+    for(const[y,i]of ys){const v=parse(r[i]||'');if(v===null)continue;const t=mname(m,'long')+' '+y;if(v===undefined){P.bad.push(t+': '+r[i]);continue}
+      const o=db.peek('monthly/'+y)?.m?.[m],x={y,m,v};
+      if(typeof o!=='number')P.add.push(x);else if(cents(o)===cents(v))P.same++;else P.differ.push({...x,t:`${t}. App: ${usd(cents(o))}. File: ${usd(cents(v))}`})}
+  }
+  return P;
+}
+function drawNet(e){
+  const P=imp,l=P.swap?[...P.add,...P.differ]:P.add,n=l.length,many=(k,w)=>k+' '+w+(k===1?'':'s'),open=e.querySelector('details')?.open;
+  e.innerHTML=`<h2>Import net revenue</h2><p><b>${n?many(n,'month')+' to add':'There is nothing new to add.'}</b></p>`
+    +(n?`<ul>${[...new Set(l.map(a=>a.y))].sort().map(y=>{const k=l.filter(a=>a.y===y);return`<li>${y}: ${many(k.length,'month')}, ${usd(k.reduce((t,a)=>t+cents(a.v),0))}</li>`}).join('')}</ul>`:'')
+    +(P.same?`<p>${many(P.same,'month')} already in the app, so skipped.</p>`:'')
+    +(P.differ.length?`<p>${many(P.differ.length,'month')} already in the app with a different number.</p><label class="tick"><input type="checkbox" id="impSwap" ${P.swap?'checked':''}> Use the file’s number for ${P.differ.length===1?'this month':'these months'}</label>`:'')
+    +foldout('See '+many(P.differ.length,'month')+' that differ',P.differ.map(a=>a.t)).replace('<details>',open?'<details open>':'<details>')+foldout(many(P.bad.length,'entr').replace(/entrs$/,'entries').replace(/entr$/,'entry')+' couldn’t be read. Skipped.',P.bad)
+    +`<div class="foot">${n?`<button class="main" data-imp="yes">Add ${many(n,'month')}</button>`:''}<button data-imp="no">${n?'Cancel':'Close'}</button></div>`;
+}
+async function runNet(){
+  const L=[],B=[],P=imp,by=new Map();let k=0;
+  for(const a of P.swap?[...P.add,...P.differ]:P.add){if(!P.swap&&typeof db.peek('monthly/'+a.y)?.m?.[a.m]==='number')continue;if(!by.has(a.y))by.set(a.y,{});by.get(a.y)[a.m]=a.v;k++}
+  for(const[y,m]of by){const p='monthly/'+y,now=db.peek(p);L.push([p,{m}]);B.push([p,now?pick(now,{m}):null]);
+    if(S.years.get(y)?.active!==true){const q=db.peek('years/'+y);L.push(['years/'+y,{active:true}]);B.push(['years/'+y,q?{active:q.active??false}:null])}}
+  B.bulk=true;const ok=await bulkSave(L,B);imp={msg:ok?`${k} month${k===1?'':'s'} added. Undo at the top takes them out again.`:'The numbers couldn’t be saved. Nothing was added.'};build();drawImport();
+}
 /* ---------- import daily sales: same columns as the month download ---------- */
 function planSales(text){
   const R=readCsv(text),at=(h,x)=>h.findIndex(y=>y.toLowerCase()===x.toLowerCase()),hi=R.findIndex(r=>at(r,'date')>=0&&F.every(([,l])=>at(r,l)>=0));
@@ -699,8 +728,8 @@ async function runHours(){
   B.bulk=true;const ok=await bulkSave(L,B);imp={msg:ok?'The hours were added. Undo at the top takes them out again.':'The hours couldn’t be saved. Nothing was added.'};build();drawImport();
 }
 function drawImport(){
-  const e=$('#imp');if(!e)return;e.hidden=!imp;if(!imp)return;if(imp.kind==='hours')return drawHours(e);if(imp.kind==='sales')return drawSales(e);
-  if(imp.msg){e.innerHTML=`<h2>Import ${{hours:'hours',sales:'sales'}[view]||'invoices'}</h2><p role="status">${esc(imp.msg)}</p><div class="foot"><button data-imp="no">Close</button></div>`;return}
+  const e=$('#imp');if(!e)return;e.hidden=!imp;if(!imp)return;if(imp.kind==='hours')return drawHours(e);if(imp.kind==='sales')return drawSales(e);if(imp.kind==='net')return drawNet(e);
+  if(imp.msg){e.innerHTML=`<h2>Import ${{hours:'hours',sales:'sales',compare:'net revenue'}[view]||'invoices'}</h2><p role="status">${esc(imp.msg)}</p><div class="foot"><button data-imp="no">Close</button></div>`;return}
   const P=imp,n=P.add.length,sum=l=>usd(l.reduce((t,a)=>t+cents(a.x.amount),0)),ys=[...new Set(P.add.map(a=>a.x.date.slice(0,4)))].sort(),many=(k,w)=>k+' '+w+(k===1?'':'s');
   const list=(t,l)=>l.length?`<details><summary>${esc(t)}</summary><ul>${l.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:'';
   e.innerHTML=`<h2>Import invoices</h2><p><b>${n?many(n,'new invoice')+', '+sum(P.add):'There is nothing new to add.'}</b></p>`
@@ -715,8 +744,8 @@ function drawImport(){
 }
 async function loadImport(f){
   if(!f)return;if(!ready||gone||(view==='invoices'&&!every)){imp={msg:'Your records are still loading. Try again in a few seconds.'};return drawImport()}
-  try{imp=f.size>5e6?null:({hours:planHours,sales:planSales}[view]||planImport)(await f.text())}catch{imp=null}
-  if(!imp)imp={msg:view==='sales'?'That file can’t be used. It needs columns for date, cash reported, cash collected, credit/debit and tax collected.':view==='hours'?'That file can’t be used. It needs columns for employee, date, check in and check out.':'That file can’t be used. It needs columns for invoice number, company, invoice date and total.'};
+  try{imp=f.size>5e6?null:({hours:planHours,sales:planSales,compare:planNet}[view]||planImport)(await f.text())}catch{imp=null}
+  if(!imp)imp={msg:view==='compare'?'That file can’t be used. It needs a Month column and a column for each year.':view==='sales'?'That file can’t be used. It needs columns for date, cash reported, cash collected, credit/debit and tax collected.':view==='hours'?'That file can’t be used. It needs columns for employee, date, check in and check out.':'That file can’t be used. It needs columns for invoice number, company, invoice date and total.'};
   drawImport();$('#imp').scrollIntoView({block:'center'});$('#imp').focus({preventScroll:true});
 }
 async function bulkSave(list,back){
@@ -936,7 +965,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
   if(D.del&&ready){const x=S.invoices.get(D.del);if(bill.id===D.del)bill=blank();save('invoices/'+D.del,{gone:true},{});if(x)say('Invoice '+x.no+' deleted')}
   if(b.id==='coDel'&&ready){const n=bill.company;bill.company='';setCompany(n,false);paint();keep();say(n+' removed from the list')}
   if(b.id==='bCancel'){billMsg('');bill=blank();$$('[data-b]').forEach(e=>e.removeAttribute('aria-invalid'));if(!failed)note('');paint();keep()}
-  if(b.id==='impGo')$('#impFile').click();if(D.imp==='no'){imp=null;drawImport()}if(D.imp==='yes'){b.disabled=true;imp.kind==='hours'?runHours():imp.kind==='sales'?runSales():runImport()}
+  if(b.id==='impGo')$('#impFile').click();if(D.imp==='no'){imp=null;drawImport()}if(D.imp==='yes'){b.disabled=true;imp.kind==='hours'?runHours():imp.kind==='sales'?runSales():imp.kind==='net'?runNet():runImport()}
   if(b.id==='csv')csv();if(b.id==='csvY')csv(true)});
 async function csv(year){
   const q=x=>{x=String(x??'');if(/^[=+@\t]|^-(?!\d)/.test(x))x="'"+x;return /[",\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x},d2=c=>(c/100).toFixed(2);let R,name;const Y=ym.slice(0,4);

@@ -219,7 +219,7 @@ dl .full{grid-column:1/-1}dt{font-size:14px}dd{margin:0;font-size:20px;font-weig
   <strong>Sunny's Liquors</strong>
   <div id="status" role="status"><span id="stat">Loading your records…</span><button class="quiet" id="undo" hidden>Undo</button></div>
 </header>
-<div class="wrap years"><nav id="yrow" aria-label="Years"></nav><button id="yAdd"></button><button id="yEdit" aria-expanded="false" aria-controls="yForm" aria-label="Edit years">Edit</button></div>
+<div class="wrap years"><button id="yEdit" aria-expanded="false" aria-controls="yForm" aria-label="Edit years">Edit</button><button id="yAdd"></button><nav id="yrow" aria-label="Years"></nav></div>
 <form class="wrap ybar" id="yForm" hidden><label for="yNew">Add another year</label><input id="yNew" inputmode="numeric" maxlength="4" autocomplete="off"><button class="main">Add</button><button type="button" id="yDel"></button><button type="button" class="quiet" id="yNo">Close</button></form>
 <div class="wrap ybar" id="yAsk" role="alertdialog" aria-labelledby="yMsg" hidden><span id="yMsg"></span><button class="main" id="yYes">Delete</button><button class="quiet" id="yKeep">Keep it</button></div>
 <div id="note" hidden><div class="wrap" id="noteText" role="alert"></div></div>
@@ -418,8 +418,9 @@ let ysig='';
 function years(){
   const l=listed(),c=curYear(),lock=!ready||gone,k=l+'|'+c;$('#yAdd').disabled=$('#yEdit').disabled=lock;$('#yAdd').hidden=nextY()>2099;$('#yAdd').textContent='+ '+nextY();$('#yAdd').setAttribute('aria-label','Add '+nextY());$('#yDel').disabled=lock||l.length<2;$('#yDel').textContent='Delete '+c;
   if(k===ysig)return;ysig=k;closeY();
-  $('#yrow').innerHTML=l.map(y=>`<button data-y="${esc(y)}" ${y===c?'aria-current="true"':''}>${esc(y)}</button>`).join('');
-  const row=$('.years'),e=$('#yrow [aria-current]');row.scrollLeft+=e.getBoundingClientRect().left-row.getBoundingClientRect().left-row.clientWidth/2+30;
+  $('#yrow').innerHTML=l.slice().reverse().map(y=>`<button data-y="${esc(y)}" ${y===c?'aria-current="true"':''}>${esc(y)}</button>`).join('');
+  const row=$('.years'),e=$('#yrow [aria-current]');/* newest first, so start at the left unless the open year is further along */
+  const x=e.getBoundingClientRect().left-row.getBoundingClientRect().left+row.scrollLeft;row.scrollLeft=x+e.offsetWidth+12<=row.clientWidth?0:x-row.clientWidth/2+30;
 }
 function openYear(y){
   if(!bill.id&&!bill.no&&!bill.company&&!bill.amount)bill={...bill,date:''};

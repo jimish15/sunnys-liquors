@@ -228,6 +228,7 @@ dl .full{grid-column:1/-1}dt{font-size:14px}dd{margin:0;font-size:20px;font-weig
 .wk>summary::before{content:"+";font-weight:600;width:1ch}.wk[open]>summary::before{content:"–"}
 .wk h2{font-size:22px}.wk summary span:last-child{margin-left:auto;font-weight:600}
 .soft{color:var(--soft);font-size:14px}
+#bMsg{grid-column:1/-1;margin:0;padding:10px 12px;border:1.5px solid var(--bad);border-radius:10px;font-weight:600}
 table{width:100%;border-collapse:collapse}
 th{font-weight:500;text-align:right;font-size:14px;padding:6px}th:first-child,td:first-child{text-align:left;padding-left:0}
 td{padding:3px 6px;text-align:right}
@@ -412,9 +413,13 @@ $('#yYes').onclick=()=>{const y=curYear(),l=listed(),i=l.indexOf(y),to=l[i-1]||l
 
 /* ---------- live data ---------- */
 let subs=[],subYear=null,timer;
+/* every year's invoices, only for catching duplicates; the pages themselves load one year at a time */
+let every=null,everyOn=false;
+function watchEvery(){if(everyOn)return;everyOn=true;db.collection('invoices').limit(1000).onSnapshot(s=>{every=new Map(s.docs.map(d=>[d.id,d.data()]))},()=>{every=every||new Map()})}
+const everyBill=()=>{const m=new Map(every);for(const[i,x]of S.invoices)m.set(i,x);for(const[k,q]of queue)if(k.startsWith('invoices/')&&q.full)m.set(k.slice(9),q.full);return[...m].map(([id,x])=>({...x,id})).filter(x=>!x.gone)};
 function watch(){
   const y=curYear();
-  if(!db||y===subYear)return;
+  if(!db)return;watchEvery();if(y===subYear)return;
   subs.forEach(f=>f());subs=[];subYear=y;ready=false;const seen=new Set();
   S.sales.clear();S.pay.clear();S.weeks.clear();S.invoices.clear();
   const a=y+'-01-01',b=y+'-12-31',lim=1000;
@@ -535,7 +540,7 @@ function invoicesPage(){
   <nav class="wrap months" aria-label="Months of ${yr}"><div id="mrow">${MM.map(m=>`<button id="im-${m}" data-im="${m}" ${m===im?'aria-current="true"':''}>${mname(m,'long')}${o('im.'+m)}</button>`).join('')}</div></nav>
   <div class="wrap"><form class="entry bill" id="billForm" novalidate><h2 id="bHead"></h2>
   ${BF.map(([f,l])=>f==='company'?`<label for="b-pick">${l}<select id="b-pick"></select></label>`:`<label for="b-${f}">${l}<input id="b-${f}" data-b="${f}" ${f==='date'?'type="date"':f==='amount'?'class="m" inputmode="decimal" placeholder="0.00"':'maxlength="40"'} autocomplete="off"></label>`).join('')}
-  <div class="go"><button class="main" id="bSave"></button><button type="button" id="bCancel">Cancel</button><button type="button" class="quiet" id="coDel"></button></div></form>
+  <div class="go"><button class="main" id="bSave"></button><button type="button" id="bCancel">Cancel</button><button type="button" class="quiet" id="coDel"></button></div><p id="bMsg" role="alert" hidden></p></form>
   <form class="add co" id="addCo" novalidate><h2>Add a company</h2><label for="cName">Company name<input id="cName" maxlength="80" autocomplete="off"></label><button>Add company</button><p class="soft" id="coMsg" role="status" hidden></p></form></div>
   <section class="wrap body cmp"><h2>${mn} ${yr}</h2><p class="soft" id="none">No invoices in ${mn} yet.</p><table class="bl" id="bl"><thead><tr><th>Date</th><th>Invoice number</th><th>Company</th><th>Total</th><th></th></tr></thead><tbody></tbody><tfoot><tr><td colspan="3">Total</td><td>${o('i.t')}</td><td></td></tr></tfoot></table>
   <div class="foot"><button id="csv" ${dl?'':'hidden'}>Download ${yr} invoices (CSV)</button></div></section>`;
@@ -565,7 +570,8 @@ function addCompany(){
   if(!bill.company)bill.company=name;e.value='';$('#b-pick').removeAttribute('aria-invalid');paint();keep();
   tell(had?name+' is already in the list.':name+' added to the list.');
 }
-let dupOk='';
+/* the same number typed as 0123, #123 or 12 3 is still the same invoice */
+const sameNo=x=>low(x).replace(/[\s#]/g,'').replace(/^0+(?=.)/,'');
 function drawBills(l,all){
   const act=document.activeElement;for(const[f]of BF){if(f==='company')continue;const e=$('#b-'+f);if(e!==act&&e.value!==bill[f])e.value=bill[f]}
   $('#b-date').closest('label').classList.toggle('nd',!$('#b-date').value);
@@ -574,16 +580,20 @@ function drawBills(l,all){
   $('#bl').hidden=!l.length;$('#none').hidden=!!l.length;const dis=ready&&!gone?'':'disabled';
   body.innerHTML=l.map(x=>`<tr><td>${esc(short(x.date))}</td><td>${esc(x.no)}</td><td>${esc(x.company)}</td><td>${usd(cents(x.amount))}</td><td><button class="quiet" data-ed="${esc(x.id)}" aria-label="${esc('Edit invoice '+x.no)}" ${dis}>Edit</button><button class="quiet" data-del="${esc(x.id)}" aria-label="${esc('Delete invoice '+x.no)}" ${dis}>Delete</button></td></tr>`).join('');
 }
+/* shown right under the Add invoice button, where it can't be missed on a phone */
+const billMsg=t=>{const e=$('#bMsg');if(e){e.textContent=t;e.hidden=!t}};
 function saveBill(){
   if(document.activeElement?.dataset?.b)document.activeElement.blur(); // finish the typed amount now, so it can't be put back after the form clears
-  const bad=(f,t)=>{const e=$(f==='company'?'#b-pick':'#b-'+f);e.setAttribute('aria-invalid','true');note(t);e.focus()};$$('[data-b],#b-pick').forEach(e=>e.removeAttribute('aria-invalid'));
+  const bad=(f,t)=>{const e=$(f==='company'?'#b-pick':'#b-'+f);e.setAttribute('aria-invalid','true');billMsg(t);e.focus()};billMsg('');$$('[data-b],#b-pick').forEach(e=>e.removeAttribute('aria-invalid'));
   const no=bill.no.trim(),typed=bill.company.trim(),company=companies().find(c=>low(c)===low(typed))||typed,date=$('#b-date').value,amount=parse(bill.amount);
   if(!no)return bad('no','Enter the invoice number.');if(!company)return bad('company',companies().length?'Choose a company.':'Add a company first, in the box below.');
   if(!/^20\d\d-\d\d-\d\d$/.test(date))return bad('date','Enter the full invoice date.');
   if(amount==null)return bad('amount','Enter the invoice total, like 1250.50.');
-  const dup=bills().find(x=>x.id!==bill.id&&low(x.no)===low(no)&&low(x.company)===low(company)),key=low(no)+'|'+low(company);
-  if(dup&&dupOk!==key){dupOk=key;return bad('no',`Invoice ${no} from ${company} is already entered on ${short(dup.date)} for ${usd(cents(dup.amount))}. Press ${bill.id?'Save changes':'Add invoice'} again to save it anyway.`)}
-  dupOk='';if(!failed)note('');const y=date.slice(0,4),edit=!!bill.id,id=bill.id||'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const old=bill.id&&S.invoices.get(bill.id),kept=old&&sameNo(old.no)===sameNo(no)&&low(old.company)===low(company);
+  if(!every)return bad('no','Still loading your older invoices to check for duplicates. Try again in a few seconds.');
+  const dup=!kept&&everyBill().find(x=>x.id!==bill.id&&sameNo(x.no)===sameNo(no)&&low(x.company)===low(company));
+  if(dup)return bad('no',`Not ${bill.id?'saved':'added'}: invoice ${dup.no} from ${dup.company} is already entered, dated ${short(dup.date)}, ${dup.date.slice(0,4)}, for ${usd(cents(dup.amount))}.`);
+  if(!failed)note('');const y=date.slice(0,4),edit=!!bill.id,id=bill.id||'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   if(S.years.get(y)?.active!==true)save('years/'+y,{active:true},{},true);
   setCompany(company,true);
   save('invoices/'+id,edit?{no,company,date,amount}:{no,company,date,amount,gone:false,at:Date.now()},{});
@@ -720,8 +730,8 @@ app.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.p)commit(t);
   if(t.id==='eDate'&&/^20\d\d-/.test(t.value)&&t.value!==entryDate){entryDate=t.value;dirty=null;paint()}});
 app.addEventListener('focusout',e=>{if(e.target.id==='eDate')setTimeout(()=>{if(view!=='sales'||!$('#eDate'))return;if(entryDate.slice(0,7)!==ym&&document.activeElement?.id!=='eDate'){ym=entryDate.slice(0,7);watch();build(true);keep()}else paint()})});
-app.addEventListener('change',e=>{if(e.target.id==='b-pick'){const x=e.target.value;bill.company=x.startsWith('c:')?x.slice(2):'';e.target.removeAttribute('aria-invalid');drawPick();keep()}});
-app.addEventListener('input',e=>{const f=e.target.dataset.b;if(f){bill[f]=e.target.value;if(f==='date')e.target.closest('label').classList.toggle('nd',!e.target.value);keep()}});
+app.addEventListener('change',e=>{if(e.target.id==='b-pick'){const x=e.target.value;billMsg('');bill.company=x.startsWith('c:')?x.slice(2):'';e.target.removeAttribute('aria-invalid');drawPick();keep()}});
+app.addEventListener('input',e=>{const f=e.target.dataset.b;if(f){billMsg('');bill[f]=e.target.value;if(f==='date')e.target.closest('label').classList.toggle('nd',!e.target.value);keep()}});
 app.addEventListener('focusout',e=>{if(e.target.dataset.b==='amount'){const n=parse(e.target.value);if(typeof n==='number')e.target.value=bill.amount=plain(n)}if(e.target.dataset.p&&e.target.getAttribute('aria-invalid')!=='true')show(e.target,stored(e.target))});
 /* entering a money box selects its number so typing replaces it; Safari drops that selection when the tap ends, so select again */
 let fresh=null;const pickAll=t=>{t.select();try{t.setSelectionRange(0,t.value.length)}catch{}};
@@ -754,7 +764,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
   if(D.ed){const x=S.invoices.get(D.ed);if(x){bill={id:D.ed,no:String(x.no??''),company:String(x.company??''),date:x.date,amount:plain(x.amount)};note('');paint();keep();$('#b-no').focus();$('#billForm').scrollIntoView({block:'center'})}}
   if(D.del&&ready){const x=S.invoices.get(D.del);if(bill.id===D.del)bill=blank();save('invoices/'+D.del,{gone:true},{});if(x)say('Invoice '+x.no+' deleted')}
   if(b.id==='coDel'&&ready){const n=bill.company;bill.company='';setCompany(n,false);paint();keep();say(n+' removed from the list')}
-  if(b.id==='bCancel'){bill=blank();$$('[data-b]').forEach(e=>e.removeAttribute('aria-invalid'));if(!failed)note('');paint();keep()}
+  if(b.id==='bCancel'){billMsg('');bill=blank();$$('[data-b]').forEach(e=>e.removeAttribute('aria-invalid'));if(!failed)note('');paint();keep()}
   if(b.id==='csv')csv();if(b.id==='csvY')csv(true)});
 async function csv(year){
   const q=x=>{x=String(x??'');if(/^[=+@\t]|^-(?!\d)/.test(x))x="'"+x;return /[",\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x},d2=c=>(c/100).toFixed(2);let R,name;const Y=ym.slice(0,4);

@@ -24,7 +24,9 @@ button.main{background:var(--on);color:#fff;border-color:var(--on)}
 button.quiet{background:none;border-color:transparent;text-decoration:underline;text-underline-offset:3px;padding:0 8px}
 button:disabled,input:disabled{opacity:.55;cursor:default}
 input{width:100%;height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)}
-input.m{text-align:right}
+/* every money box shows a dollar sign on its left; it is drawn, not typed, so it never gets into the number */
+:root{--usd:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='20'%3E%3Ctext x='1' y='15.5' font-family='Inter,-apple-system,Helvetica,Arial,sans-serif' font-size='16' font-weight='500' fill='%234d5a53'%3E$%3C/text%3E%3C/svg%3E")}@media(prefers-color-scheme:dark){:root{--usd:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='20'%3E%3Ctext x='1' y='15.5' font-family='Inter,-apple-system,Helvetica,Arial,sans-serif' font-size='16' font-weight='500' fill='%23a3b8ac'%3E$%3C/text%3E%3C/svg%3E")}}:root[data-theme=light]{--usd:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='20'%3E%3Ctext x='1' y='15.5' font-family='Inter,-apple-system,Helvetica,Arial,sans-serif' font-size='16' font-weight='500' fill='%234d5a53'%3E$%3C/text%3E%3C/svg%3E")}:root[data-theme=dark]{--usd:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='20'%3E%3Ctext x='1' y='15.5' font-family='Inter,-apple-system,Helvetica,Arial,sans-serif' font-size='16' font-weight='500' fill='%23a3b8ac'%3E$%3C/text%3E%3C/svg%3E")}
+input.m{text-align:right}input.m.m{background-image:var(--usd);background-repeat:no-repeat;background-position:9px 50%;padding-left:23px}
 /* iPhones draw date boxes wider than their column unless the built-in look is turned off */
 input[type=date]{-webkit-appearance:none;appearance:none;display:flex;align-items:center;box-sizing:border-box;width:100%;min-width:0;max-width:100%;height:44px;margin:0;text-align:left}
 input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.5em}
@@ -218,7 +220,7 @@ select{font:inherit;color:var(--ink);width:100%;height:44px;padding:0 10px;borde
  .ch thead{display:none}.ch tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 0;border-bottom:1px solid var(--line)}
  .ch td,.ch tfoot td{border:0;padding:2px 0!important;text-align:left}.ch td .l{display:block;font-size:13px;color:var(--soft)}.ch td:nth-child(2){width:auto}.ch tr{gap:6px 10px}.ch td:first-child{align-self:center}
  .all th:first-child,.all td:first-child{position:sticky;left:0;background:var(--bg);z-index:1;border-radius:0;box-shadow:-4px 0 var(--bg),6px 0 var(--bg)}
- .all td{padding:6px 4px}.all input{padding:0 6px}.all small{padding-right:7px}.all tfoot td{padding-right:10px}
+ .all td{padding:6px 4px}.all input{padding:0 6px}.all input.m.m{padding-left:15px;background-position:3px 50%}.all small{padding-right:7px}.all tfoot td{padding-right:10px}
  .strip,.sumup dl{grid-template-columns:repeat(2,minmax(0,1fr))}
  .day thead{display:none}
  .day tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;padding:12px 0;border-bottom:1px solid var(--line)}

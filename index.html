@@ -487,7 +487,7 @@ function plusTap(){
 function salesPage(){
   const g=segs(ym),nowM=ym===today().slice(0,7),narrow=innerWidth<=680;
   return `<section class="band"><div class="wrap"><div class="per"><h1>${fd(ym+'-01',{month:'long',year:'numeric'})}</h1></div>
-  <div class="hero"><div><div>Grand total</div><div class="big">${o('m.total')}</div><p>Cash reported + credit/debit. ${o('m.n')}</p><p class="fy">${ym.slice(0,4)} Grand Total - <b>${o('mt.all')}</b></p><p class="fy">${ym.slice(0,4)} Grand Total Take Home - <b>${o('mt.home')}</b></p></div>
+  <div class="hero"><div><div>Grand total</div><div class="big">${o('m.total')}</div><p>Cash reported + credit/debit. ${o('m.n')}</p><p class="fy">${ym.slice(0,4)} Grand Total - <b>${o('mt.net')}</b></p><p class="fy">${ym.slice(0,4)} Grand Total Take Home - <b>${o('mt.home')}</b></p></div>
   <dl>${F.map(([f,l])=>`<div><dt>${l}</dt><dd>${o('m.'+f)}</dd></div>`).join('')}<div class="full"><dt>Total employee pay</dt><dd>${o('m.pay')}</dd></div></dl></div></div></section>
   ${monthRow(ym.slice(0,4),ym)}
   <div class="wrap"><form class="entry" id="entry"><h2>Enter a day</h2><input type="date" id="eDate" aria-label="Date" required>
@@ -887,7 +887,9 @@ function build(soft){
 }
 const hr=m=>(m/60).toFixed(2);
 const yearNumbers=(v,y)=>{const t={};for(const n of MM){const m=y+'-'+n,x=month(m);x.net=x.total-x.pay;for(const k in x){t[k]=(t[k]||0)+x[k];v['ym.'+k+'.'+m]=x.n||x.pay?usd(x[k]):'–'}}for(const k in t)v['y.'+k]=usd(t[k])};
-const rowTotals=(v,y)=>{let t=0,n=0,h=0;for(const m of MM){const k=y+'-'+m,x=add(k+'-01',k+'-31');v['mt.'+k]=x.n?usd(x.total):'–';t+=x.total;h+=x.home;n+=x.n}v['mt.all']=n?usd(t):'–';v['mt.home']=n?usd(h):'–'};
+const rowTotals=(v,y)=>{let t=0,n=0,h=0;for(const m of MM){const k=y+'-'+m,x=add(k+'-01',k+'-31');v['mt.'+k]=x.n?usd(x.total):'–';t+=x.total;h+=x.home;n+=x.n}v['mt.all']=n?usd(t):'–';v['mt.home']=n?usd(h):'–';
+  /* the year's Grand Total at the top of Sales is the total typed on the Net Revenue tab */
+  const c=MM.map(m=>cell(y,m)).filter(x=>x.has);v['mt.net']=c.length?usd(c.reduce((a,x)=>a+x.c,0)):'–'};
 function numbers(){
   const v={};
   if(view==='sales'){

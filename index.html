@@ -254,6 +254,7 @@ td b{font-weight:600}td .l{display:none}
 .emp td select{padding:0 4px}select:disabled{opacity:.55}
 .bill{grid-template-columns:repeat(4,minmax(0,1fr))}.bill .go{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}.bill .go .main{min-width:200px}.bill h2{grid-column:1/-1}
 .co{margin-top:16px}.co p{flex:1 1 100%;margin:0}select[aria-invalid=true]{border-color:var(--bad);outline:1px solid var(--bad)}
+.sort{display:flex;gap:8px;align-items:center;margin:12px 0 4px}.sort[hidden]{display:none}.sort span{color:var(--soft);font-size:14px;margin-right:4px}.sort button{border-radius:999px;padding:0 16px;min-height:44px;font-weight:600}.sort button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:var(--on)}
 .bl{margin-top:8px}.bl th:nth-child(-n+3),.bl td:nth-child(-n+3){text-align:left}.bl td{padding:8px 6px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.bl td:nth-child(4){font-weight:600;white-space:nowrap}
 .bl td:last-child{white-space:nowrap;width:1%}.bl tfoot td,.bl tfoot td:last-child{background:var(--green);color:var(--on);border:0;padding:14px 10px;font-size:17px;text-align:left;width:auto}.bl tfoot td:nth-child(2){text-align:right;padding-inline:6px;white-space:nowrap}.bl tbody td:first-child{padding-left:0}
 @media(max-width:680px){.bill{grid-template-columns:repeat(2,minmax(0,1fr))}.bill .go .main{flex:1}
@@ -542,7 +543,7 @@ function invoicesPage(){
   ${BF.map(([f,l])=>f==='company'?`<label for="b-pick">${l}<select id="b-pick"></select></label>`:`<label for="b-${f}">${l}<input id="b-${f}" data-b="${f}" ${f==='date'?'type="date"':f==='amount'?'class="m" inputmode="decimal" placeholder="0.00"':'maxlength="40"'} autocomplete="off"></label>`).join('')}
   <div class="go"><button class="main" id="bSave"></button><button type="button" id="bCancel">Cancel</button><button type="button" class="quiet" id="coDel"></button></div><p id="bMsg" role="alert" hidden></p></form>
   <form class="add co" id="addCo" novalidate><h2>Add a company</h2><label for="cName">Company name<input id="cName" maxlength="80" autocomplete="off"></label><button>Add company</button><p class="soft" id="coMsg" role="status" hidden></p></form></div>
-  <section class="wrap body cmp"><h2>${mn} ${yr}</h2><p class="soft" id="none">No invoices in ${mn} yet.</p><table class="bl" id="bl"><thead><tr><th>Date</th><th>Invoice number</th><th>Company</th><th>Total</th><th></th></tr></thead><tbody></tbody><tfoot><tr><td colspan="3">Total</td><td>${o('i.t')}</td><td></td></tr></tfoot></table>
+  <section class="wrap body cmp"><h2>${mn} ${yr}</h2><p class="soft" id="none">No invoices in ${mn} yet.</p><div class="sort" id="sort" role="group" aria-label="Sort invoices"><span>Sort by</span><button id="so-date" data-so="date"></button><button id="so-company" data-so="company"></button></div><table class="bl" id="bl"><thead><tr><th>Date</th><th>Invoice number</th><th>Company</th><th>Total</th><th></th></tr></thead><tbody></tbody><tfoot><tr><td colspan="3">Total</td><td>${o('i.t')}</td><td></td></tr></tfoot></table>
   <div class="foot"><button id="csv" ${dl?'':'hidden'}>Download ${yr} invoices (CSV)</button></div></section>`;
 }
 /* saved companies carry over to every year; names on this year's invoices are included too */
@@ -572,7 +573,16 @@ function addCompany(){
 }
 /* the same number typed as 0123, #123 or 12 3 is still the same invoice */
 const sameNo=x=>low(x).replace(/[\s#]/g,'').replace(/^0+(?=.)/,'');
+/* order of the month's list; pressing the chosen one again flips it. Remembered on this device */
+let so={by:'date',down:false};try{const x=JSON.parse(localStorage.getItem('billSort')||'null');if(x&&/^(date|company)$/.test(x.by))so={by:x.by,down:x.down===true}}catch{}
+const byDate=(a,b)=>a.date.localeCompare(b.date)||(a.at||0)-(b.at||0);
+const sorted=l=>[...l].sort((a,b)=>so.by==='date'?(so.down?-1:1)*byDate(a,b):(so.down?-1:1)*String(a.company??'').trim().localeCompare(String(b.company??'').trim(),'en',{sensitivity:'base',numeric:true})||byDate(a,b));
+function drawSort(n){
+  $('#sort').hidden=!n;
+  for(const[k,up,down,l]of[['date','oldest first','newest first','Date'],['company','A to Z','Z to A','Company']]){const b=$('#so-'+k),on=so.by===k;b.setAttribute('aria-pressed',on);b.textContent=l+(on?so.down?' ↓':' ↑':'');b.setAttribute('aria-label',l+(on?', '+(so.down?down:up):''));b.title=on?(so.down?down:up):''}
+}
 function drawBills(l,all){
+  l=sorted(l);drawSort(l.length);
   const act=document.activeElement;for(const[f]of BF){if(f==='company')continue;const e=$('#b-'+f);if(e!==act&&e.value!==bill[f])e.value=bill[f]}
   $('#b-date').closest('label').classList.toggle('nd',!$('#b-date').value);
   $('#bHead').textContent=bill.id?'Edit invoice':'Add an invoice';$('#bSave').textContent=bill.id?'Save changes':'Add invoice';$('#bCancel').hidden=!bill.id;$('#bSave').disabled=!ready||gone;
@@ -755,6 +765,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
   if(D.hm){hm=D.hm;week=startWeek(hm);go();$('#hm-'+hm).focus({preventScroll:true})}
   if(D.wk){week=D.wk;go();$('#wk-'+week).focus({preventScroll:true})}
   if(D.m){ym=D.m;if(!dirty)entryDate=ym===today().slice(0,7)?today():ym+'-01';if(view==='sales'){go();$('#mo-'+ym)?.focus({preventScroll:true});if(b.closest('.yr'))scrollTo(0,0)}}
+  if(D.so){so={by:D.so,down:so.by===D.so&&!so.down};try{localStorage.setItem('billSort',JSON.stringify(so))}catch{}paint()}
   if(D.te){empShut.has(D.te)?empShut.delete(D.te):empShut.add(D.te);try{localStorage.setItem('empShut',JSON.stringify([...empShut]))}catch{}paintEmps()}
   if(D.xb&&ready){const k=D.xb,[id,i]=k.split('.'),x=wid(k);
     if(hasX(k)||extra.has(x)){extra.delete(x);if(hasX(k))save('weeks/'+wid(id),{days:{[i]:{in2:null,out2:null}}},{});else paint()}

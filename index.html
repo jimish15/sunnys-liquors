@@ -206,7 +206,7 @@ dl{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20p
 dl div{border-top:1px solid currentColor;padding:8px 0 12px}
 dl .full{grid-column:1/-1}dt{font-size:14px}dd{margin:0;font-size:20px;font-weight:600}
 .entry{background:var(--mist);border-radius:12px;padding:18px;margin-top:12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.entry h2,.entry .sum{grid-column:span 3}
-.sumbox label{display:block}.sumbox div{display:flex;gap:8px}.sumbox input{flex:1 1 auto;min-width:0}#plus{flex:none;width:48px;padding:0;font-size:24px;line-height:1;font-weight:600}#sumLine{margin:6px 0 0;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+#daySaved{grid-column:1/-1;margin:0;font-weight:600;font-size:15px}#daySaved[hidden]{display:none}#dayEdit{padding-left:0}#dayEdit[hidden]{display:none}@media(min-width:681px){#daySaved{order:3}}.sumbox label{display:block}.sumbox div{display:flex;gap:8px}.sumbox input{flex:1 1 auto;min-width:0}#plus{flex:none;width:48px;padding:0;font-size:24px;line-height:1;font-weight:600}#sumLine{margin:6px 0 0;font-size:14px;font-weight:600;overflow-wrap:anywhere}
 @media(max-width:680px){.entry .f-reported,.entry .sumbox{grid-column:1/-1}}
 .entry h2{font-size:22px;align-self:center}
 .entry label{font-size:14px;font-weight:500}
@@ -346,7 +346,7 @@ const F=[['reported','Cash reported'],['collected','Cash collected'],['credit','
 const T=[['in1','Check in'],['out1','Check out'],['in2','Check in 2'],['out2','Check out 2']];
 const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const S={sales:new Map(),weeks:new Map(),pay:new Map(),employees:new Map(),years:new Map(),monthly:new Map(),invoices:new Map(),companies:new Map()};
-let db=null,dl=null,view='sales',ym=today().slice(0,7),week=monday(today()),hm=plus(week,3).slice(0,7),yr=today().slice(0,4),im=today().slice(5,7),blank=()=>({id:'',no:'',company:'',date:yr+'-'+im===today().slice(0,7)?today():'',amount:''}),bill=blank(),entryDate=today(),dirty=null,ready=false,gone=false;
+let db=null,dl=null,view='sales',ym=today().slice(0,7),week=monday(today()),hm=plus(week,3).slice(0,7),yr=today().slice(0,4),im=today().slice(5,7),blank=()=>({id:'',no:'',company:'',date:yr+'-'+im===today().slice(0,7)?today():'',amount:''}),bill=blank(),entryDate=today(),dirty=null,showDay=false,ready=false,gone=false;
 const get=p=>{const[c,i]=p.split('/');return S[c].get(i)};
 
 /* ---------- arithmetic ---------- */
@@ -426,7 +426,7 @@ function years(){
 }
 function openYear(y){
   if(!bill.id&&!bill.no&&!bill.company&&!bill.amount)bill={...bill,date:''};
-  const t=today();yr=y;ym=y===t.slice(0,4)?t.slice(0,7):y+'-01';hm=payMonth(monday(t));if(hm.slice(0,4)!==y)hm=ym;week=startWeek(hm);dirty=null;entryDate=y===t.slice(0,4)?t:ym+'-01';go();
+  const t=today();yr=y;ym=y===t.slice(0,4)?t.slice(0,7):y+'-01';hm=payMonth(monday(t));if(hm.slice(0,4)!==y)hm=ym;week=startWeek(hm);dirty=null;showDay=false;entryDate=y===t.slice(0,4)?t:ym+'-01';go();
 }
 $('#yrow').onclick=e=>{const b=e.target.closest('button');if(b){openYear(b.dataset.y);$('#yrow [aria-current]').focus()}};
 const addYear=y=>{if(!failed)note('');closeY();if(S.years.get(y)?.active!==true)save('years/'+y,{active:true},{});openYear(y)};
@@ -474,7 +474,14 @@ const monthRow=(y,on)=>`<nav class="wrap months" aria-label="Months of ${y}"><di
 /* the formula behind a day's cash collected is kept as typed, only to show it again. The total is what everything uses,
    so a formula that no longer gives that total is ignored */
 const tidy=t=>{t=t.replace(/[$,\s]/g,'').replace(/^=+/,'').replace(/[+\-*\/(]+$/,'');return t};
-const savedCalc=()=>{const d=S.sales.get(entryDate),t=d?.formula;return typeof t==='string'&&t&&typeof d.collected==='number'&&cents(parse(t))===cents(d.collected)?t:''};
+/* the boxes stay empty after a save. A saved day's numbers come back only when its date is picked or Edit this day is pressed */
+const boxDay=()=>showDay?S.sales.get(entryDate):undefined;
+function paintSaved(){
+  const e=$('#daySaved');if(!e)return;const d=S.sales.get(entryDate),on=!showDay&&!!d&&F.some(([f])=>typeof d[f]==='number'),n=fd(entryDate,{weekday:'short',month:'short',day:'numeric'});
+  e.hidden=!on;if(!on)return;
+  $('#daySavedText').textContent=dirty?n+' is already saved. Only the boxes you fill in will change.':n+' is saved: '+usd(cents(d.reported)+cents(d.credit))+' total.';$('#dayEdit').hidden=!!dirty;
+}
+const savedCalc=()=>{const d=boxDay(),t=d?.formula;return typeof t==='string'&&t&&typeof d.collected==='number'&&cents(parse(t))===cents(d.collected)?t:''};
 function paintCalc(){
   const e=$('#sumLine');if(!e)return;const typed=dirty&&'collected'in dirty,t=typed?dirty.collected:savedCalc(),on=!!t&&isCalc(t)&&t.trim()!=='=',v=on?parse(t):null;
   e.hidden=!on||v===null;e.textContent=v===undefined?'Not a full formula yet':(typed?'':tidy(t)+' ')+'= '+usd(cents(v));
@@ -494,7 +501,7 @@ function salesPage(){
   ${monthRow(ym.slice(0,4),ym)}
   <div class="wrap"><form class="entry" id="entry"><h2>Enter a day</h2><input type="date" id="eDate" aria-label="Date" required>
   ${F.map(([f,l])=>f==='collected'?`<div class="sumbox"><label for="e-collected">${l}</label><div><input class="m" id="e-collected" data-e="collected" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-describedby="sumLine"><button type="button" id="plus" aria-label="Add another shift’s amount">+</button></div><p id="sumLine" hidden></p></div>`:`<label for="e-${f}" class="f-${f}">${l}<input class="m" id="e-${f}" data-e="${f}" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>`).join('')}
-  <div class="sum">Day total <output data-o="e.total"></output><br>Take home <output data-o="e.home"></output></div><button class="main" id="eSave">Save day</button></form></div>
+  <div class="sum">Day total <output data-o="e.total"></output><br>Take home <output data-o="e.home"></output></div><button class="main" id="eSave">Save day</button><p id="daySaved" role="status" hidden><span id="daySavedText"></span> <button type="button" class="quiet" id="dayEdit">Edit this day</button></p></form></div>
   <section class="wrap body">${g.map(([a,b],i)=>`<details class="wk" ${!narrow||(nowM?today()>=a&&today()<=b:i===0)?'open':''}><summary><h2>Week ${i+1}</h2><span class="soft">${short(a)} – ${short(b)}</span><span>${o('w.total.'+a)}</span></summary>
   <table class="day"><thead><tr><th>Date</th>${F.map(f=>`<th>${f[1]}</th>`).join('')}<th>Day total</th></tr></thead><tbody>${
     Array.from({length:Math.round((dt(b)-dt(a))/864e5)+1},(_,n)=>{const d=plus(a,n);return`<tr class="${d===today()?'now':''}"><td><b>${short(d)}</b> <span class="soft">${fd(d,{weekday:'short'})}</span></td>${
@@ -934,10 +941,10 @@ function paint(){
   if($('#impGo'))$('#impGo').hidden=!db?.bulk;
   const act=document.activeElement,lock=!ready||gone;
   for(const el of $$('[data-p]')){el.disabled=lock;if(el!==act&&el.getAttribute('aria-invalid')!=='true')show(el,stored(el))}
-  if($('#entry')){if(!dirty){if(act?.id!=='eDate')$('#eDate').value=entryDate;for(const[f]of F)$('#e-'+f).value=plain(S.sales.get(entryDate)?.[f])}
+  if($('#entry')){if(!dirty){if(act?.id!=='eDate')$('#eDate').value=entryDate;for(const[f]of F)$('#e-'+f).value=plain(boxDay()?.[f])}
     /* only what was typed is held back; the other boxes keep following the saved day */
-    else{if(act?.id!=='eDate')$('#eDate').value=entryDate;for(const[f]of F)if($('#e-'+f)!==act)$('#e-'+f).value=f in dirty?dirty[f]:plain(S.sales.get(entryDate)?.[f])}
-    paintCalc();$('#eSave').disabled=lock||entryDate.slice(0,4)!==subYear}
+    else{if(act?.id!=='eDate')$('#eDate').value=entryDate;for(const[f]of F)if($('#e-'+f)!==act)$('#e-'+f).value=f in dirty?dirty[f]:plain(boxDay()?.[f])}
+    paintCalc();paintSaved();$('#eSave').disabled=lock||entryDate.slice(0,4)!==subYear}
   for(const b of $$('.add button'))b.disabled=lock;
   years();paintExtra();paintEmps();
   const v=numbers();
@@ -960,7 +967,7 @@ function commit(el){
 }
 app.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.p)commit(t);
-  if(t.id==='eDate'&&/^20\d\d-/.test(t.value)&&t.value!==entryDate){entryDate=t.value;dirty=null;paint()}});
+  if(t.id==='eDate'&&/^20\d\d-/.test(t.value)&&t.value!==entryDate){entryDate=t.value;dirty=null;showDay=true;paint()}});
 app.addEventListener('focusout',e=>{if(e.target.id==='eDate')setTimeout(()=>{if(view!=='sales'||!$('#eDate'))return;if(entryDate.slice(0,7)!==ym&&document.activeElement?.id!=='eDate'){ym=entryDate.slice(0,7);watch();build(true);keep()}else paint()})});
 app.addEventListener('change',e=>{if(e.target.id==='b-pick'){const x=e.target.value;billMsg('');bill.company=x.startsWith('c:')?x.slice(2):'';e.target.removeAttribute('aria-invalid');drawPick();keep()}});
 app.addEventListener('input',e=>{const f=e.target.dataset.b;if(f){billMsg('');bill[f]=e.target.value;if(f==='date')e.target.closest('label').classList.toggle('nd',!e.target.value);keep()}});
@@ -978,8 +985,8 @@ app.addEventListener('keydown',e=>{const t=e.target;if(!t.dataset?.p||isTime(t)|
   e.preventDefault();const up=e.key==='ArrowUp',col=$$(/^monthly/.test(t.dataset.p)?'[data-p="'+t.dataset.p+'"]':'[data-p][data-f="'+t.dataset.f+'"]').filter(x=>!isTime(x)&&x.offsetParent&&(!t.closest('.all,.ch')||x.closest('table')===t.closest('table'))),n=col[col.indexOf(t)+(up?-1:1)];n?n.focus():t.blur()});
 app.addEventListener('submit',e=>{e.preventDefault();
   if(e.target.id==='entry'){const p={};for(const[f]of F){const el=$('#e-'+f);p[f]=parse(el.value);if(p[f]===undefined){el.setAttribute('aria-invalid','true');note('“'+el.value+'” isn’t an amount. Use numbers, like 1250.50.');el.focus();return}el.removeAttribute('aria-invalid')}
-    if(!failed)note('');const t=dirty&&'collected'in dirty?dirty.collected:savedCalc();p.formula=t&&isCalc(t)&&typeof p.collected==='number'?tidy(t):null;for(const f in p)if(p[f]===(S.sales.get(entryDate)?.[f]??null))delete p[f];
-    dirty=null;if(Object.keys(p).length)save('sales/'+entryDate,p,{date:entryDate});else{paint();if(!failed&&!queue.size)say('Saved')}keep()}
+    if(!failed)note('');const t=dirty&&'collected'in dirty?dirty.collected:savedCalc();p.formula=t&&isCalc(t)&&typeof p.collected==='number'?tidy(t):null;if(!dirty||!('collected'in dirty))delete p.formula;for(const f in p)if((f!=='formula'&&!(dirty&&f in dirty))||p[f]===(S.sales.get(entryDate)?.[f]??null))delete p[f];
+    dirty=null;showDay=false;if(Object.keys(p).length)save('sales/'+entryDate,p,{date:entryDate});else{paint();if(!failed&&!queue.size)say('Saved')}keep()}
   if(e.target.id==='billForm')saveBill();
   if(e.target.id==='addCo')addCompany();
   if(e.target.id==='rmEmp'&&ready){const i=$('#rmSel').value,n=S.employees.get(i)?.name;if(i){save('employees/'+i,{active:false},{});build(true);say(n+' removed')}}
@@ -989,7 +996,8 @@ app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
   if(D.hm){hm=D.hm;week=startWeek(hm);go();$('#hm-'+hm).focus({preventScroll:true})}
   if(D.wk){week=D.wk;go();$('#wk-'+week).focus({preventScroll:true})}
   if(b.id==='plus')plusTap();
-  if(D.m){ym=D.m;if(!dirty)entryDate=ym===today().slice(0,7)?today():ym+'-01';if(view==='sales'){go();$('#mo-'+ym)?.focus({preventScroll:true});if(b.closest('.yr'))scrollTo(0,0)}}
+  if(b.id==='dayEdit'){showDay=true;paint();$('#e-reported').focus()}
+  if(D.m){ym=D.m;if(!dirty){entryDate=ym===today().slice(0,7)?today():ym+'-01';showDay=false}if(view==='sales'){go();$('#mo-'+ym)?.focus({preventScroll:true});if(b.closest('.yr'))scrollTo(0,0)}}
   if(D.so){so={by:D.so,down:so.by===D.so&&!so.down};try{localStorage.setItem('billSort',JSON.stringify(so))}catch{}paint()}
   if(D.te){empShut.has(D.te)?empShut.delete(D.te):empShut.add(D.te);try{localStorage.setItem('empShut',JSON.stringify([...empShut]))}catch{}paintEmps()}
   if(D.xb&&ready){const k=D.xb,[id,i]=k.split('.'),x=wid(k);
@@ -1113,7 +1121,7 @@ function go(){watch();build();keep()}
 const keep=()=>window.claude?.hot?.snapshot?.(()=>({view,ym,hm,week,yr,entryDate,dirty,im,bill}));
 const route=()=>{const h=location.hash.slice(1);view=['sales','hours','compare','invoices'].includes(h)?h:'sales';imp=null;go();scrollTo(0,0)};
 addEventListener('hashchange',route);
-let day=today();setInterval(()=>{if(today()!==day){if(entryDate===day&&!dirty){entryDate=today();if(ym===day.slice(0,7))ym=today().slice(0,7)}day=today();watch();build(true)}},60000);
+let day=today();setInterval(()=>{if(today()!==day){if(entryDate===day&&!dirty){entryDate=today();showDay=false;if(ym===day.slice(0,7))ym=today().slice(0,7)}day=today();watch();build(true)}},60000);
 
 async function start(s){
   if(s?.ym){({ym,week,yr,entryDate,dirty}=s);im=s.im||im;hm=payMonth(week);bill=s.bill||bill}

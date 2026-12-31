@@ -33,6 +33,7 @@ input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0;min-heigh
 input[type=date]::-webkit-calendar-picker-indicator{margin-left:auto}
 .nd{position:relative}
 @supports(-webkit-touch-callout:none){.nd::after{content:"Pick date";position:absolute;left:11px;bottom:10px;font-size:16px;font-weight:400;color:var(--soft);pointer-events:none}}
+:root{--gap:light-dark(#b26a00,#ffb84d);--gapbg:light-dark(#fff4dc,#33260c)}input.gap,select.gap{border:1.5px solid var(--gap);background-color:var(--gapbg)}
 input[aria-invalid=true]{border-color:var(--bad);outline:1px solid var(--bad)}
 :focus-visible{outline:3px solid var(--green);outline-offset:1px}
 [hidden]{display:none!important}
@@ -936,7 +937,17 @@ const isTime=el=>el.tagName==='SELECT';
 /* in the All years table the $ is part of the text, so it sits right beside the amount */
 const beside=el=>!!el.closest('.all');
 const show=(el,v)=>{if(isTime(el)){v=v||'';for(const x of $$('[data-odd]',el))if(x.value!==v)x.remove();if(v&&![...el.options].some(x=>x.value===v)){const n=new Option(clock(v),v);n.dataset.odd=1;el.add(n,1)}el.value=v}else el.value=beside(el)&&typeof v==='number'?(v<0?'-':'')+'$'+plain(Math.abs(v)):plain(v);el.removeAttribute('aria-invalid')};
-function paint(){
+/* boxes still to be filled in. Sales: any empty one up to today. Hours: only the missing half of a shift, so days off stay plain */
+function gaps(){
+  const t=today();
+  for(const el of $$('[data-p]')){const[c,i]=el.dataset.p.split('/');let g=false;
+    if(c==='sales')g=i<=t&&el.value.trim()==='';
+    else if(c==='weeks'&&isTime(el)){const f=el.dataset.f,pair=f.startsWith('in')?f.replace('in','out'):f.replace('out','in');g=el.value===''&&!!S.weeks.get(i)?.days?.[el.dataset.d]?.[pair]}
+    el.classList.toggle('gap',g)}
+  const rest=!showDay&&F.some(([f])=>typeof S.sales.get(entryDate)?.[f]==='number');for(const[f]of F){const e=$('#e-'+f);e?.classList.toggle('gap',!rest&&entryDate<=t&&e.value.trim()==='')}
+}
+function paint(){paintBoxes();gaps()}
+function paintBoxes(){
   paintAll();
   if($('#impGo'))$('#impGo').hidden=!db?.bulk;
   const act=document.activeElement,lock=!ready||gone;
@@ -953,6 +964,7 @@ function paint(){
 
 /* ---------- events ---------- */
 const app=$('#app');
+app.addEventListener('input',()=>gaps());
 function commit(el){
   const{p,f,d}=el.dataset,[c,i]=p.split('/');let v=isTime(el)?el.value||null:parse(el.value);
   if(v===undefined||(c==='rate'&&(v===null||v<0))){el.setAttribute('aria-invalid','true');note('“'+el.value+'” isn’t an amount, so it wasn’t saved. Use numbers, like 1250.50.');return}
